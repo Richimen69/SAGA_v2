@@ -1,0 +1,68 @@
+# PRODUCCION de SAGA: frontend + backend en contenedores. La base de datos PostgreSQL NO va en
+# contenedor: sigue en el servidor (host) y el backend entra por la red de Docker.
+# Uso (desde /opt/saga-prod):  docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+name: saga-prod
+
+services:
+  backend:
+    build:
+      context: ./backend
+    image: saga-backend:${SAGA_TAG:-prod}
+    container_name: saga-prod-backend
+    env_file: .env.backend.prod
+    environment:
+      DJANGO_SETTINGS_MODULE: bc_backend.settings_docker
+    # "host.docker.internal" = el servidor. PostgreSQL solo acepta la subred de este stack.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    expose:
+      - "8000"
+    volumes:
+      - static_files:/app/staticfiles
+    tmpfs:
+      - /tmp
+      - /dev/shm
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Mismo dominio que la pagina: el Nginx del contenedor reenvia /api/ al backend (sin CORS)
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:?Define VITE_API_BASE_URL en .env.prod}
+    image: saga-frontend:${SAGA_TAG:-prod}
+    container_name: saga-prod-frontend
+    # Solo accesible desde el propio servidor: el Nginx del servidor (HTTPS) lo publica
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8082}:8080"
+    volumes:
+      - static_files:/usr/share/nginx/static:ro
+    tmpfs:
+      - /tmp
+    depends_on:
+      - backend
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+networks:
+  default:
+    ipam:
+      config:
+        # Subred FIJA: asi PostgreSQL y el firewall pueden permitir solo a este stack
+        - subnet: 172.30.10.0/24
+
+volumes:
+  static_files:
