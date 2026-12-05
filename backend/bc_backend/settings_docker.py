@@ -79,6 +79,17 @@ SECURE_HSTS_SECONDS = _entero("HSTS_SEGUNDOS", 0)
 # base (60/hora por IP) el dashboard del SBC recibiria 429 tras ~20 recargas.
 _rf = {**REST_FRAMEWORK, "NUM_PROXIES": _entero("NUM_PROXIES", 2)}
 _rf.pop("DEFAULT_THROTTLE_CLASSES", None)
+# Seguridad de la API: todo exige login, salvo las vistas que declaran AllowAny a proposito
+# (login, MFA del login y aceptacion publica de compromisos). Ademas del JWT se acepta el
+# "Token" estatico del SBC, pero limitado a 3 rutas de solo lectura (saga/permisos.py).
+_rf["DEFAULT_AUTHENTICATION_CLASSES"] = (
+    "rest_framework_simplejwt.authentication.JWTAuthentication",
+    "rest_framework.authentication.TokenAuthentication",
+)
+_rf["DEFAULT_PERMISSION_CLASSES"] = (
+    "rest_framework.permissions.IsAuthenticated",
+    "saga.permisos.TokenSoloSBC",
+)
 _rf["DEFAULT_THROTTLE_RATES"] = {"anon": "60/hour", "user": "5000/hour", "login": "10/min"}
 REST_FRAMEWORK = _rf
 
