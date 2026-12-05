@@ -1,0 +1,13 @@
+# backend/.dockerignore
+venv
+.venv
+.git
+__pycache__
+*.pyc
+.env
+.env.*
+staticfiles
+*.sqlite3
+*.sql
+*.dump
+*.log

@@ -1,0 +1,89 @@
+﻿# AMBIENTE DE PRUEBAS de SAGA (staging): su propio dominio y su propia base de datos.
+# No toca el backend actual: ese sigue corriendo en Supervisor, sin cambios.
+#
+# Estructura de carpetas esperada en el servidor (ajusta "context" si la tuya es otra):
+#   /opt/saga-pruebas/
+#     â”œâ”€â”€ backend_BC/          <- clon del repositorio del backend (con Dockerfile y settings_docker.py)
+#     â”œâ”€â”€ frontend/            <- clon del repositorio del frontend (con Dockerfile)
+#     â”œâ”€â”€ docker-compose.yml   <- este archivo
+#     â”œâ”€â”€ .env                 <- variables de ESTE archivo (puerto, versiÃ³n de Postgres)
+#     â”œâ”€â”€ .env.backend         <- configuraciÃ³n del backend (SECRETOS NUEVOS, nunca a Git)
+#     â””â”€â”€ .env.db              <- usuario y contraseÃ±a de la base de PRUEBAS
+name: saga-pruebas
+
+services:
+  # Base de datos PROPIA de pruebas (copia de producciÃ³n restaurada a mano). Sin puertos publicados:
+  # solo el backend, dentro de la red de Docker, puede llegar a ella.
+  db:
+    image: postgres:${POSTGRES_VERSION:-16}-alpine
+    container_name: saga-pruebas-db
+    env_file: .env.db
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  backend:
+    build:
+      context: ./backend
+    image: saga-backend:${SAGA_TAG:-pruebas}
+    container_name: saga-pruebas-backend
+    env_file: .env.backend
+    environment:
+      DJANGO_SETTINGS_MODULE: bc_backend.settings_docker
+    depends_on:
+      db:
+        condition: service_healthy
+    # Sin puertos publicados: solo el Nginx del frontend (misma red) llega al backend.
+    expose:
+      - "8000"
+    volumes:
+      # EstÃ¡ticos del admin: el backend los llena (collectstatic) y el Nginx del frontend los sirve
+      - static_files:/app/staticfiles
+    tmpfs:
+      - /tmp
+      - /dev/shm
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # read_only: true   # endurecimiento para mÃ¡s adelante: primero confirma que SAGA no escribe archivos en disco
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Misma direcciÃ³n que el dominio: el Nginx del frontend reenvÃ­a /api/ al backend (sin CORS)
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:?Define VITE_API_BASE_URL en el archivo .env}
+    image: saga-frontend:${SAGA_TAG:-pruebas}
+    container_name: saga-pruebas-frontend
+    # Solo accesible desde el propio servidor: el Nginx del servidor (con HTTPS) es quien lo publica
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8081}:8080"
+    volumes:
+      - static_files:/usr/share/nginx/static:ro
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+volumes:
+  db_data:
+  static_files:
