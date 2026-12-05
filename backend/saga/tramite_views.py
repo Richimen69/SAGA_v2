@@ -288,7 +288,7 @@ class TramiteCompletoViewSet(StandardResponseMixin, viewsets.ModelViewSet ):
         else:
             return TramiteCompletoSerializer
         
-    @action(detail=True, methods=['patch'], permission_classes=[AllowAny])
+    @action(detail=True, methods=['patch'])
     def actualizar_estatus(self, request, pk=None):
         """Endpoint exclusivo para actualizar solo el estatus desde la tabla"""
         tramite = self.get_object()
@@ -631,7 +631,6 @@ class TramiteCompletoViewSet(StandardResponseMixin, viewsets.ModelViewSet ):
     @action(
         detail=False, 
         methods=['post'],
-        permission_classes=[AllowAny]
     )
     def comparar_excel(self, request):
         """
