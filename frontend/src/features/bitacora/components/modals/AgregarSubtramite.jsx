@@ -127,7 +127,7 @@ export default function AgregarSubtramite({ isOpen, onClose, id }) {
       fecha_termino: toISODate(formData.fechaTermino),
       fecha_pago: formData.fecha_pago,
       estatus_pago: pago,
-      tipo_proceso: "BC",
+      tipo_proceso: "",
       afianzadora_id: formData.afianzadora_id,
     };
     // 4. Llamada a la API

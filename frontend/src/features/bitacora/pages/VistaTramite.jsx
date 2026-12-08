@@ -70,9 +70,8 @@ function VistaTramite(user) {
             const calcularDiasDeDiferencia = (fecha1, fecha2) => {
               const convertirAFecha = (fechaStr) => {
                 const [dia, mes, anio] = fechaStr.split("/").map(Number);
-                const fechaFormateada = `${anio}-${
-                  mes < 10 ? "0" + mes : mes
-                }-${dia < 10 ? "0" + dia : dia}`;
+                const fechaFormateada = `${anio}-${mes < 10 ? "0" + mes : mes
+                  }-${dia < 10 ? "0" + dia : dia}`;
                 return new Date(fechaFormateada);
               };
 
@@ -209,9 +208,9 @@ function VistaTramite(user) {
                   <span className="font-bold text-[#003f4f]">Término:</span>{" "}
                   {clienteEncontrado?.fecha_termino
                     ? format(
-                        parseISO(clienteEncontrado.fecha_termino),
-                        "dd/MM/yyyy",
-                      )
+                      parseISO(clienteEncontrado.fecha_termino),
+                      "dd/MM/yyyy",
+                    )
                     : ""}
                 </p>
               )}
@@ -348,9 +347,9 @@ function VistaTramite(user) {
                           <p className="font-medium">
                             {comp.fecha_vencimiento
                               ? format(
-                                  parseISO(comp.fecha_vencimiento),
-                                  "dd/MM/yyyy",
-                                )
+                                parseISO(comp.fecha_vencimiento),
+                                "dd/MM/yyyy",
+                              )
                               : ""}
                           </p>
                         </div>
@@ -455,16 +454,15 @@ function VistaTramite(user) {
                         Estado
                       </p>
                       <span
-                        className={`px-3 py-1 rounded text-xs font-bold ${
-                          clienteEncontrado.estatus_pago === "PAGADA"
-                            ? "bg-[#107c41] text-white"
-                            : clienteEncontrado.estatus_pago ===
-                                "SE MANDO RECIVO"
-                              ? "bg-[#F57F17] text-white"
-                              : clienteEncontrado.estatus_pago === "NO PAGADA"
-                                ? "bg-red-500 text-white"
-                                : "bg-gray-200 text-gray-700"
-                        }`}
+                        className={`px-3 py-1 rounded text-xs font-bold ${clienteEncontrado.estatus_pago === "PAGADA"
+                          ? "bg-[#107c41] text-white"
+                          : clienteEncontrado.estatus_pago ===
+                            "SE MANDO RECIVO"
+                            ? "bg-[#F57F17] text-white"
+                            : clienteEncontrado.estatus_pago === "NO PAGADA"
+                              ? "bg-red-500 text-white"
+                              : "bg-gray-200 text-gray-700"
+                          }`}
                       >
                         {clienteEncontrado.estatus_pago || "SIN ESTADO"}
                       </span>
@@ -536,6 +534,29 @@ function VistaTramite(user) {
                 </div>
               </>
             )}
+          </div>
+
+          <div className="space-y-6">
+              <>
+                {/* Estado de Pago */}
+                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                  <div className="flex items-center gap-2 mb-6 text-[#003f4f]">
+                    <CheckCircle size={20} />
+                    <h2 className="text-lg font-bold">Estado de Pago</h2>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="flex justify-between items-center">
+                      <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">
+                        Fecha de pago
+                      </p>
+                      <p className="font-mono text-sm">
+                        {clienteEncontrado.fecha_pago || "—"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </>
           </div>
         </div>
 

@@ -275,10 +275,6 @@ export function PendientesBC({
 
     // --- Validaciones (antes de guardar nada) ---
     const terminado = estatusTerminados.includes(estatusValue);
-    if (!terminado && !datosCliente?.estadoTramite?.value) {
-      toast.error("Selecciona estatus de trámite");
-      return;
-    }
 
     if (esCompromiso) {
       const nuevos = {};

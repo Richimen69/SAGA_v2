@@ -30,7 +30,7 @@ import {
   agente,
 } from "@/shared/utils/Constans";
 
-// 1. Estilos estáticos fuera del componente
+// Estilos y clases estáticas fuera del componente
 const selectTheme = (theme) => ({
   ...theme,
   colors: {
@@ -46,32 +46,27 @@ const selectStyles = {
     padding: "2px",
     borderRadius: "0.375rem",
   }),
-  menu: (base) => ({
-    ...base,
-    zIndex: 9999,
-  }),
-  menuPortal: (base) => ({
-    ...base,
-    zIndex: 9999,
-  }),
+  menu: (base) => ({ ...base, zIndex: 9999 }),
+  menuPortal: (base) => ({ ...base, zIndex: 9999 }),
 };
 
-// 2. RECIBIMOS idTramite y onClose por PROPS en lugar de useLocation/useNavigate
-export default function TramiteCliente({ idTramite, onClose }) {
+const LABEL_CLASS =
+  "block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2";
+const CARD_CLASS =
+  "bg-white rounded-xl shadow-sm border border-gray-100 p-6 relative";
+
+export default function TramiteCliente({ idTramite: id, onClose }) {
   const usuario = useUsuario();
   const { catalogos, loading: catalogosLoading } = useCatalogos();
 
-  // Usamos el ID que viene de las props
-  const id = idTramite;
-
   const [cliente, setCliente] = useState(null);
   const [estatusPagoSeleccionado, setEstatusPago] = useState(null);
-  const [showDialog, setShowDialog] = useState(false); // Modal de compromisos (PendientesBC)
+  const [showDialog, setShowDialog] = useState(false);
   const [tareas, setTareas] = useState([]);
   const [seleccionadas, setSeleccionadas] = useState([]);
 
   const [formData, setFormData] = useState({
-    id: id,
+    id,
     estatusSeleccionado: null,
     movimientoSeleccionado: null,
     estatusPago: null,
@@ -108,24 +103,18 @@ export default function TramiteCliente({ idTramite, onClose }) {
 
         setCliente(data);
 
-        const isAseguradora = data.movimiento === "SEGURO RC";
-        const catalogoTramites = isAseguradora
-          ? estadoTramiteAseguradora
-          : estadoTramite;
-
-        const tipoProcesoSeleccionado = catalogoTramites.find(
-          (opt) => opt.value === data.tipo_proceso,
-        );
+        const catalogoTramites =
+          data.movimiento === "SEGURO RC"
+            ? estadoTramiteAseguradora
+            : estadoTramite;
 
         const movimientoInfoNombre = data.movimiento_info?.nombre
           ?.toLowerCase()
           .trim();
-        const movimientoEncontrado = movimientos.find(
-          (opt) => opt.label.toLowerCase().trim() === movimientoInfoNombre,
-        );
 
         setFormData((prev) => ({
           ...prev,
+          id,
           prima_inicial: data.prima_inicial || "",
           prima_futura: data.prima_futura || "",
           prima_total: data.prima_total || "",
@@ -140,16 +129,21 @@ export default function TramiteCliente({ idTramite, onClose }) {
           observaciones: data.observaciones_pago || "",
           estatusSeleccionado:
             estatus?.find((opt) => opt.value === data.estatus_info?.id) || null,
-          movimientoSeleccionado: movimientoEncontrado || null,
+          movimientoSeleccionado:
+            movimientos.find(
+              (opt) => opt.label.toLowerCase().trim() === movimientoInfoNombre
+            ) || null,
           agenteSeleccionado:
             agente?.find((opt) => opt.value === data.agente_nombre) || null,
-          estadoTramite: tipoProcesoSeleccionado || "",
+          estadoTramite:
+            catalogoTramites.find((opt) => opt.value === data.tipo_proceso) ||
+            "",
           afianzadora:
-            afianzadoras?.find((opt) => opt.value === data.afianzadora_id) ||
+            afianzadoras.find((opt) => opt.value === data.afianzadora_id) ||
             null,
           beneficiario:
-            beneficiarios?.find(
-              (opt) => opt.label === data.beneficiario_nombre,
+            beneficiarios.find(
+              (opt) => opt.label === data.beneficiario_nombre
             ) || null,
         }));
 
@@ -158,8 +152,8 @@ export default function TramiteCliente({ idTramite, onClose }) {
           estatusPagoPorDefecto === "PAGADA"
             ? { value: "PAGADA", label: "PAGADA" }
             : estatus_pagos.find(
-                (opt) => opt.value === estatusPagoPorDefecto,
-              ) || { value: "PENDIENTE", label: "PENDIENTE" },
+                (opt) => opt.value === estatusPagoPorDefecto
+              ) || { value: "PENDIENTE", label: "PENDIENTE" }
         );
       } catch (error) {
         console.error("Error al obtener los datos:", error);
@@ -179,9 +173,9 @@ export default function TramiteCliente({ idTramite, onClose }) {
       ?.toLowerCase()
       .trim();
     const mov = catalogos.movimientos.find(
-      (m) => m.label.toLowerCase().trim() === nombreMovimiento,
+      (m) => m.label.toLowerCase().trim() === nombreMovimiento
     );
-    return mov ? mov.value : null;
+    return mov?.value ?? null;
   }, [cliente, catalogos?.movimientos]);
 
   useEffect(() => {
@@ -196,12 +190,18 @@ export default function TramiteCliente({ idTramite, onClose }) {
     obtenerTareasCompletas(id).then(setSeleccionadas).catch(console.error);
   }, [id]);
 
+  // Reutilizable tanto para react-select como para react-datepicker
   const handleChange = useCallback(
-    (field) => (selectedOption) => {
-      setFormData((prev) => ({ ...prev, [field]: selectedOption }));
+    (field) => (value) => {
+      setFormData((prev) => ({ ...prev, [field]: value }));
     },
-    [],
+    []
   );
+
+  const handleLimpiarFechaPago = useCallback(() => {
+    setFormData((prev) => ({ ...prev, fechaPago: null }));
+    setEstatusPago(estatus_pagos[2]);
+  }, []);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -218,9 +218,18 @@ export default function TramiteCliente({ idTramite, onClose }) {
       prima_total: nuevaPrimaTotal,
     }));
 
-    // Abrimos el modal secundario de compromisos
     setShowDialog(true);
   };
+
+  // Valores derivados (evitan evaluar las mismas condiciones varias veces en el JSX)
+  const esSeguroRC = cliente?.movimiento === "SEGURO RC";
+  const esEstatusTerminado = estatusTerminados.includes(
+    formData.estatusSeleccionado?.value
+  );
+  const esMovimientoPermitido = movimientosPermitidos.includes(
+    formData.movimientoSeleccionado?.value
+  );
+  const idsTareas = useMemo(() => tareas.map((t) => t.id), [tareas]);
 
   if (!id) {
     return (
@@ -239,14 +248,13 @@ export default function TramiteCliente({ idTramite, onClose }) {
           mode="normal"
           src="/loader.json"
           style={{ width: "150px", height: "150px" }}
-        ></lottie-player>
+        />
       </div>
     );
   }
 
   return (
-    // Se cambia min-h-screen por max-h para evitar desbordar la pantalla del modal principal
-    <div className="max-h-[95vh] overflow-y-auto bg-[#f4f6f8] p-4 md:p-4 font-sans text-gray-800 rounded-b-xl">
+    <div className="max-h-[95vh] overflow-y-auto bg-[#f4f6f8] p-4 font-sans text-gray-800 rounded-b-xl">
       <div className="max-w-11/12 mx-auto space-y-6">
         {/* ENCABEZADO */}
         <div className="flex justify-between items-start">
@@ -290,8 +298,8 @@ export default function TramiteCliente({ idTramite, onClose }) {
             {/* COLUMNA IZQUIERDA */}
             <div className="lg:col-span-2 space-y-6">
               {/* Información General */}
-              <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 relative">
-                <div className="absolute top-0 left-0 w-full h-1 bg-[#003f4f]"></div>
+              <div className={CARD_CLASS}>
+                <div className="absolute top-0 left-0 w-full h-1 bg-[#003f4f]" />
                 <div className="flex items-center gap-2 mb-6 text-[#003f4f]">
                   <Info size={20} />
                   <h2 className="text-lg font-bold">Información General</h2>
@@ -299,18 +307,14 @@ export default function TramiteCliente({ idTramite, onClose }) {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-y-6 gap-x-8">
                   <div className="md:col-span-1">
-                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                      Fiado
-                    </label>
+                    <label className={LABEL_CLASS}>Fiado</label>
                     <div className="p-2 border border-gray-300 rounded-md bg-gray-50 text-gray-700 font-medium h-[42px] flex items-center">
                       {cliente.cliente_nombre}
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                      {cliente.movimiento === "SEGURO RC"
-                        ? "Aseguradora"
-                        : "Afianzadora"}
+                    <label className={LABEL_CLASS}>
+                      {esSeguroRC ? "Aseguradora" : "Afianzadora"}
                     </label>
                     <Select
                       options={catalogos.afianzadoras}
@@ -322,12 +326,10 @@ export default function TramiteCliente({ idTramite, onClose }) {
                     />
                   </div>
 
-                  <div className="md:col-span-2 border-t border-gray-100 pt-4"></div>
+                  <div className="md:col-span-2 border-t border-gray-100 pt-4" />
 
                   <div className="md:col-span-2">
-                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                      Beneficiario
-                    </label>
+                    <label className={LABEL_CLASS}>Beneficiario</label>
                     <Select
                       options={catalogos.beneficiarios}
                       value={formData.beneficiario}
@@ -338,12 +340,10 @@ export default function TramiteCliente({ idTramite, onClose }) {
                     />
                   </div>
 
-                  <div className="md:col-span-2 border-t border-gray-100 pt-4"></div>
+                  <div className="md:col-span-2 border-t border-gray-100 pt-4" />
 
                   <div>
-                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                      Agente
-                    </label>
+                    <label className={LABEL_CLASS}>Agente</label>
                     <Select
                       options={agente}
                       value={formData.agenteSeleccionado}
@@ -354,9 +354,7 @@ export default function TramiteCliente({ idTramite, onClose }) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                      Movimiento
-                    </label>
+                    <label className={LABEL_CLASS}>Movimiento</label>
                     <Select
                       options={catalogos.movimientos}
                       value={formData.movimientoSeleccionado}
@@ -368,9 +366,7 @@ export default function TramiteCliente({ idTramite, onClose }) {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                      Estatus
-                    </label>
+                    <label className={LABEL_CLASS}>Estatus</label>
                     <Select
                       options={catalogos.estatus}
                       value={formData.estatusSeleccionado}
@@ -382,14 +378,10 @@ export default function TramiteCliente({ idTramite, onClose }) {
                   </div>
                   {formData.estatusSeleccionado?.value !== 18 && (
                     <div>
-                      <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                        Estatus Trámite
-                      </label>
+                      <label className={LABEL_CLASS}>Estatus Trámite</label>
                       <Select
                         options={
-                          cliente.movimiento === "SEGURO RC"
-                            ? estadoTramiteAseguradora
-                            : estadoTramite
+                          esSeguroRC ? estadoTramiteAseguradora : estadoTramite
                         }
                         value={formData.estadoTramite}
                         onChange={handleChange("estadoTramite")}
@@ -403,10 +395,8 @@ export default function TramiteCliente({ idTramite, onClose }) {
               </div>
 
               {/* Fechas e Importes */}
-              {estatusTerminados.includes(
-                formData.estatusSeleccionado?.value,
-              ) && (
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 relative">
+              {esEstatusTerminado && (
+                <div className={CARD_CLASS}>
                   <div className="flex items-center gap-2 mb-6 text-[#003f4f]">
                     <Calendar size={20} />
                     <h2 className="text-lg font-bold">Fechas e Importes</h2>
@@ -414,29 +404,20 @@ export default function TramiteCliente({ idTramite, onClose }) {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                     <div>
-                      <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                        Fecha de Termino
-                      </label>
+                      <label className={LABEL_CLASS}>Fecha de Término</label>
                       <DatePicker
                         showIcon
                         toggleCalendarOnIconClick
                         selected={formData.fecha_termino}
-                        onChange={(date) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            fecha_termino: date,
-                          }))
-                        }
+                        onChange={handleChange("fecha_termino")}
                         dateFormat="dd/MM/yyyy"
                         className="w-full border border-gray-300 rounded-md p-2 focus:border-[#003f4f] focus:ring-1 focus:ring-[#003f4f] outline-none z-[9999]"
-                        wrapperClassName="w-full"                      
+                        wrapperClassName="w-full"
                       />
                     </div>
                   </div>
 
-                  {movimientosPermitidos.includes(
-                    formData.movimientoSeleccionado?.value,
-                  ) && (
+                  {esMovimientoPermitido && (
                     <div className="border-t border-gray-100 pt-6">
                       <FormPrimas
                         formData={formData}
@@ -451,106 +432,92 @@ export default function TramiteCliente({ idTramite, onClose }) {
             {/* COLUMNA DERECHA */}
             <div className="space-y-6">
               {/* Estado de Pago */}
-              {estatusTerminados.includes(
-                formData.estatusSeleccionado?.value,
-              ) &&
-                movimientosPermitidos.includes(
-                  formData.movimientoSeleccionado?.value,
-                ) && (
-                  <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 relative">
-                    <div className="flex items-center gap-2 mb-6 text-[#003f4f]">
-                      <CheckCircle size={20} />
-                      <h2 className="text-lg font-bold">Estado de Pago</h2>
-                    </div>
+              {esEstatusTerminado && (
+                <div className={CARD_CLASS}>
+                  <div className="flex items-center gap-2 mb-6 text-[#003f4f]">
+                    <CheckCircle size={20} />
+                    <h2 className="text-lg font-bold">Estado de Pago</h2>
+                  </div>
 
-                    <div className="space-y-6">
-                      <div className="flex justify-between items-center">
-                        <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">
-                          Estado
-                        </label>
-                        {formData.fechaPago !== null ? (
-                          <div className="flex items-center gap-3">
-                            <span className="bg-[#107c41] text-white px-3 py-1 rounded text-xs font-bold">
-                              PAGADA
-                            </span>
-                            <button
-                              type="button"
-                              className="text-gray-400 hover:text-red-500 transition-colors"
-                              onClick={() => {
-                                setFormData((prev) => ({
-                                  ...prev,
-                                  fechaPago: null,
-                                }));
-                                setEstatusPago(estatus_pagos[2]);
-                              }}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="w-40">
-                            <Select
-                              options={estatus_pagos}
-                              value={estatusPagoSeleccionado}
-                              onChange={setEstatusPago}
-                              placeholder="Estado..."
-                              styles={selectStyles}
-                              theme={selectTheme}
-                            />
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex justify-between items-center">
-                        <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">
-                          Fecha de Pago
-                        </label>
-                        <div className="w-40">
-                          <DatePicker
-                            selected={formData.fechaPago}
-                            onChange={(date) =>
-                              setFormData((prev) => ({
-                                ...prev,
-                                fechaPago: date,
-                              }))
-                            }
-                            dateFormat="dd/MM/yyyy"
-                            className="w-full border border-gray-300 rounded-md p-1.5 text-sm text-right focus:border-[#003f4f] outline-none"
-                            placeholderText="Seleccionar..."
-                          />
+                  <div className="space-y-6">
+                    <div className="flex justify-between items-center">
+                      <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">
+                        Estado
+                      </label>
+                      {formData.fechaPago !== null ? (
+                        <div className="flex items-center gap-3">
+                          <span className="bg-[#107c41] text-white px-3 py-1 rounded text-xs font-bold">
+                            PAGADA
+                          </span>
+                          <button
+                            type="button"
+                            className="text-gray-400 hover:text-red-500 transition-colors"
+                            onClick={handleLimpiarFechaPago}
+                          >
+                            <Trash2 size={16} />
+                          </button>
                         </div>
-                      </div>
-
-                      {estatusPagoSeleccionado?.label === "NO PAGADA" && (
-                        <div className="pt-2">
-                          <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                            Observaciones de pago
-                          </label>
-                          <textarea
-                            value={formData.observaciones}
-                            onChange={(e) =>
-                              setFormData((prev) => ({
-                                ...prev,
-                                observaciones: e.target.value,
-                              }))
-                            }
-                            className="w-full border border-gray-300 rounded-md p-3 text-sm focus:border-[#003f4f] focus:ring-1 focus:ring-[#003f4f] outline-none resize-none"
-                            rows="3"
-                            placeholder="Escriba aquí sus observaciones..."
-                          ></textarea>
+                      ) : (
+                        <div className="w-40">
+                          <Select
+                            options={estatus_pagos}
+                            value={estatusPagoSeleccionado}
+                            onChange={setEstatusPago}
+                            placeholder="Estado..."
+                            styles={selectStyles}
+                            theme={selectTheme}
+                          />
                         </div>
                       )}
                     </div>
+
+                    {esMovimientoPermitido && (
+                      <>
+                        <div className="flex justify-between items-center">
+                          <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">
+                            Fecha de Pago
+                          </label>
+                          <div className="w-40">
+                            <DatePicker
+                              selected={formData.fechaPago}
+                              onChange={handleChange("fechaPago")}
+                              dateFormat="dd/MM/yyyy"
+                              className="w-full border border-gray-300 rounded-md p-1.5 text-sm text-right focus:border-[#003f4f] outline-none"
+                              placeholderText="Seleccionar..."
+                            />
+                          </div>
+                        </div>
+
+                        {estatusPagoSeleccionado?.label === "NO PAGADA" && (
+                          <div className="pt-2">
+                            <label className={LABEL_CLASS}>
+                              Observaciones de pago
+                            </label>
+                            <textarea
+                              value={formData.observaciones}
+                              onChange={(e) =>
+                                setFormData((prev) => ({
+                                  ...prev,
+                                  observaciones: e.target.value,
+                                }))
+                              }
+                              className="w-full border border-gray-300 rounded-md p-3 text-sm focus:border-[#003f4f] focus:ring-1 focus:ring-[#003f4f] outline-none resize-none"
+                              rows="3"
+                              placeholder="Escriba aquí sus observaciones..."
+                            />
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
-                )}
+                </div>
+              )}
 
               {/* Datos de Fianza / InfoTramite */}
-              <div className="bg-white rounded-xl shadow-sm text-white p-6">
-                <div className="flex items-center gap-2 mb-6">
-                  <FileText size={20} className="text-[#003f4f]" />
-                  <h2 className="text-lg font-bold text-[#003f4f]">
-                    Datos de Fianza
-                  </h2>
+              <div className={CARD_CLASS}>
+                <div className="flex items-center gap-2 mb-6 text-[#003f4f]">
+                  <FileText size={20} />
+                  <h2 className="text-lg font-bold">Datos de Fianza</h2>
                 </div>
                 <div className="text-gray-800">
                   <InfoTramite formData={formData} setFormData={setFormData} />
@@ -563,7 +530,7 @@ export default function TramiteCliente({ idTramite, onClose }) {
           <div className="flex justify-end gap-4 mt-8 pt-6 border-t border-gray-200 bg-[#f4f6f8] sticky bottom-0 pb-4 z-10">
             <button
               type="button"
-              onClick={onClose} // <-- Llamamos a la función onClose proveniente de TableTramites
+              onClick={onClose}
               className="px-6 py-2.5 border border-gray-300 bg-white rounded-lg font-medium text-gray-700 hover:bg-gray-50 transition-colors shadow-sm"
             >
               Cancelar
@@ -583,23 +550,19 @@ export default function TramiteCliente({ idTramite, onClose }) {
         </div>
       </div>
 
-      {/* MODAL ANIDADO: PendientesBC para los compromisos */}
+      {/* MODAL ANIDADO: PendientesBC */}
       {showDialog && (
         <PendientesBC
           onClose={(guardadoExitoso) => {
-            setShowDialog(false); // 1. Cierra el modal de compromisos
-
-            // 2. Si el cierre fue por un guardado exitoso, cerramos el modal principal
-            if (guardadoExitoso === true) {
-              onClose(); // Llama a la función que cierra a TramiteCliente
-            }
+            setShowDialog(false);
+            if (guardadoExitoso === true) onClose();
           }}
           id={id}
           compromiso={null}
           datosCliente={formData}
           cliente={cliente}
           tareas={seleccionadas.length > 0 ? seleccionadas : ""}
-          idMovimiento={tareas.map((t) => t.id)}
+          idMovimiento={idsTareas}
         />
       )}
 

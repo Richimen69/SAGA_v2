@@ -63,6 +63,7 @@ export const estatus = [
 ];
 
 export const estadoTramite = [
+  { value: "", label: "N/A" },
   { value: "AFIANZADORA", label: "AFIANZADORA" },
   { value: "BC", label: "BC" },
   { value: "FIADO", label: "FIADO" },

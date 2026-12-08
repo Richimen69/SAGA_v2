@@ -27,7 +27,7 @@ const fetchData = async () => {
   }, [fianza]);
 
   const handleRowClick = (id_movimiento) => {
-    navigate(`/tramitecliente`, {
+    navigate(`/vistaprevia`, {
       state: { id: id_movimiento },
     });
   };
