@@ -535,29 +535,6 @@ function VistaTramite(user) {
               </>
             )}
           </div>
-
-          <div className="space-y-6">
-              <>
-                {/* Estado de Pago */}
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-                  <div className="flex items-center gap-2 mb-6 text-[#003f4f]">
-                    <CheckCircle size={20} />
-                    <h2 className="text-lg font-bold">Estado de Pago</h2>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="flex justify-between items-center">
-                      <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">
-                        Fecha de pago
-                      </p>
-                      <p className="font-mono text-sm">
-                        {clienteEncontrado.fecha_pago || "—"}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </>
-          </div>
         </div>
 
         {/* Acciones Finales (Botones) */}
