@@ -60,7 +60,8 @@ INSTALLED_APPS = [
     "django_otp",
     "django_otp.plugins.otp_totp",
     "django_otp.plugins.otp_static",
-    'rest_framework_simplejwt.token_blacklist'
+    'rest_framework_simplejwt.token_blacklist',
+    'rpp'
 ]
 
 MIDDLEWARE = [
@@ -123,7 +124,6 @@ DATABASES = {
         }
     }
 }
-
 STORAGES = {
     "default": {
         "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
@@ -140,6 +140,23 @@ STORAGES = {
     },
     "staticfiles": {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
+}
+
+R2_BUCKET_RPP = os.environ.get('R2_BUCKET_RPP', 'saga-dev')
+
+STORAGES["rpp"] = {
+    "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
+    "OPTIONS": {
+        "access_key": R2_ACCESS_KEY,
+        "secret_key": R2_SECRET_KEY,
+        "bucket_name": R2_BUCKET_RPP,
+        "endpoint_url": f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com",
+        "region_name": "auto",
+        "signature_version": "s3v4",
+        "default_acl": None,
+        "querystring_auth": True,     # URLs firmadas que caducan
+        "querystring_expire": 3600,   # 1 hora
     },
 }
 

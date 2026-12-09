@@ -16,6 +16,7 @@ urlpatterns = [
     path('api/', include('saga.saga_urls')),
     path('api/helpdesk/', include('helpdesk.urls')),
     path('api/registros/', lista_registros, name='lista_registros'),
+    path('api/rpp/', include('rpp.urls')),
 
     # Login (paso 1) y verificación en dos pasos
     path('api/login/', CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),

@@ -26,7 +26,7 @@ const NAV_ITEMS = [
   { to: "/clientes", label: "Clientes", Icon: Users, match: ["/clientes"] },
   { to: "/catalogos", label: "Catálogos", Icon: BookOpen, match: ["/catalogos", "/catalogo"] },
   { to: "/reportes", label: "Reportes", Icon: FileSpreadsheet, match: ["/reportes", "/reportes"] },
-  { to: "/rpp", label: "RPP", Icon: FileText, match: ["/rpp"] },
+  { to: "/rpp-tramites", label: "RPP Trámites", Icon: FileText, match: ["/rpp-tramites"] },
   {
     to: "/bilse-academy",
     label: "Bilse Academy",

@@ -23,6 +23,8 @@ import DashboardFianzas from "./features/dashboard/pages/DashboardFianzas";
 import ReportesPage from "./features/reportes/pages/ReportesPage";
 import AceptarCompromiso from "./features/bitacora/pages/AceptarCompromiso";
 import Seguridad from "./features/seguridad/pages/Seguridad";
+import RppTramites from "./features/rppTramites/pages/RppTramites";
+import RppCatalogos from "./features/rppTramites/pages/RppCatalogos";
 
 function App() {
   const user = useAuthStore((state) => state.user);
@@ -43,6 +45,8 @@ function App() {
           <Route path="/config" element={<Configuraciones />} />
           <Route path="/catalogo" element={<CatalogoRPP />} />
           <Route path="/catalogos" element={<CatalogosPage />} />
+          <Route path="/rpp-tramites" element={<ProtectedRoute><RppTramites /></ProtectedRoute>} />
+          <Route path="/rpp-catalogos" element={<ProtectedRoute><RppCatalogos /></ProtectedRoute>} />
           <Route
             path="/reportes"
             element={
@@ -68,6 +72,7 @@ function App() {
         <Route path="/support/categories" element={<SupportCategories />} />
         <Route path="/login" element={<Login />} />
         <Route path="/aceptar-compromiso/:token" element={<AceptarCompromiso />} />
+
         <Route path="*" element={<NotFound />} />
       </Routes>
     </div>
