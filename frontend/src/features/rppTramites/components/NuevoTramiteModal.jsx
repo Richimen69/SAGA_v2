@@ -178,8 +178,8 @@ export default function NuevoTramiteModal({ onClose, onCreado }) {
         <Field label="Folio registral" required error={errores.folio_registral}>
           <input className={inputCls(errores.folio_registral)} value={f.folio_registral} onChange={set("folio_registral")} aria-label="Folio registral" />
         </Field>
-        <Field label="Nombre del cliente" required error={errores.nombre_cliente}>
-          <input className={inputCls(errores.nombre_cliente)} value={f.nombre_cliente} onChange={set("nombre_cliente")} aria-label="Nombre del cliente" />
+        <Field label="Propietario" required error={errores.nombre_cliente}>
+          <input className={inputCls(errores.nombre_cliente)} value={f.nombre_cliente} onChange={set("nombre_cliente")} aria-label="Propietario" />
         </Field>
 
         <div className="md:col-span-2">
