@@ -5,14 +5,23 @@ from django.db import migrations, models
 
 
 def calcular_fiscal(apps, schema_editor):
-    """Trámites existentes: calcula IVA, retenciones y neto a partir de su total (bruto)."""
-    from rpp.precios import desglose_fiscal
+    """
+    Trámites existentes: calcula IVA, retenciones y neto a partir de su total (bruto), con la fórmula del
+    Excel de honorarios y las tasas vigentes en ese momento (16 %, 10 %, 2/3). Autocontenida a propósito:
+    no importa código de la app (los parámetros editables llegan hasta la migración 0006).
+    """
+    from decimal import ROUND_HALF_UP, Decimal
+    cent = Decimal('0.01')
+    r = lambda x: Decimal(x).quantize(cent, rounding=ROUND_HALF_UP)
     Tramite = apps.get_model('rpp', 'TramiteRPP')
     for t in Tramite.objects.all():
-        d = desglose_fiscal(t.total)
+        sub = Decimal(t.total)
+        iva = r(sub * Decimal('0.16'))
+        isr = r(sub * Decimal('0.10'))
+        riva = r(iva * (Decimal(2) / Decimal(3)))
         Tramite.objects.filter(pk=t.pk).update(
-            iva=d['iva'], total_factura=d['total_factura'],
-            retencion_isr=d['retencion_isr'], retencion_iva=d['retencion_iva'], neto=d['neto'])
+            iva=iva, total_factura=r(sub + iva), retencion_isr=isr, retencion_iva=riva,
+            neto=r(sub + iva - (isr + riva)))
 
 
 class Migration(migrations.Migration):
