@@ -14,7 +14,7 @@ from django.test import override_settings
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from .correo import render
+from .correo import ErrorEnvioCorreo, render
 from .models import (AfianzadoraRPP, CostoMunicipioRPP, EstadoRPP, MunicipioRPP, OficinaRPP,
                      LoteRPP, TiempoEntregaRPP, TipoTramiteRPP, TramiteRPP)
 
@@ -179,25 +179,167 @@ class PreciosYCreacion(Base):
 
 
 class FlujoLocal(Base):
-    def test_local_certificado_termina_y_envia(self):
+    def test_local_certificado_queda_en_espera_de_pago_y_comprobante_termina(self):
         pk = self.crear(afianzadora=self.local.id, oficina=None)
         r = self.enviar([pk], facturas=False)
         self.assertEqual(r.status_code, 200, r.content)
         t = TramiteRPP.objects.get(pk=pk)
-        self.assertEqual(t.estatus, 'TERMINADO')
-        self.assertIsNotNone(t.fecha_terminado)
-        self.assertEqual(t.lote.estatus, 'TERMINADO')
+        self.assertEqual((t.estatus, t.lote.estatus), ('EN_ESPERA_PAGO', 'EN_ESPERA_PAGO'))
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ['local@x.com'])
         self.assertEqual(len(mail.outbox[0].attachments), 1)
+        self.assertEqual(self.comprobante(t.lote_id).status_code, 200)   # los locales también pagan
+        t.refresh_from_db()
+        self.assertEqual(t.estatus, 'TERMINADO')
+        self.assertTrue(t.lote.comprobante_pago)
 
     def test_lote_local_varios_certificados_sin_factura(self):
         ids = [self.crear(afianzadora=self.local.id, oficina=None, folio_registral=f'L-{i}') for i in range(3)]
         r = self.enviar(ids, facturas=False)
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(set(TramiteRPP.objects.values_list('estatus', flat=True)), {'TERMINADO'})
+        self.assertEqual(set(TramiteRPP.objects.values_list('estatus', flat=True)), {'EN_ESPERA_PAGO'})
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(len(mail.outbox[0].attachments), 3)
+
+    def test_local_con_factura_opcional_va_en_correo_aparte_al_correo_capturado(self):
+        ids = [self.crear(afianzadora=self.local.id, oficina=None, folio_registral=f'L-{i}') for i in range(2)]
+        r = self.enviar(ids, correo_factura='cliente@otro.com')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(len(mail.outbox), 2)
+        certs, fact = mail.outbox
+        self.assertEqual(certs.to, ['local@x.com'])
+        self.assertEqual(len(certs.attachments), 2)                 # solo certificados
+        self.assertEqual(fact.to, ['cliente@otro.com'])
+        self.assertEqual(len(fact.attachments), 4)                  # 2 certificados + factura PDF y XML
+        self.assertEqual(sum(a[0].startswith('L-') for a in fact.attachments), 2)
+        lote = LoteRPP.objects.get()
+        self.assertEqual((lote.correo_factura, lote.estatus), ('cliente@otro.com', 'EN_ESPERA_PAGO'))
+
+    def test_local_con_factura_exige_correo_valido_y_ambos_archivos(self):
+        pk = self.crear(afianzadora=self.local.id, oficina=None)
+        for extra in ({}, {'correo_factura': 'no-es-correo'}):
+            r = self.enviar([pk], **extra)
+            self.assertEqual(r.status_code, 400)
+            self.assertIn('correo_factura', r.json())
+        r = self.enviar([pk], correo_factura='a@b.com', factura_xml=None)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('factura_xml', r.json())
+        self.assertEqual((LoteRPP.objects.count(), len(mail.outbox)), (0, 0))
+
+    def test_falla_el_correo_de_la_factura_local_deja_el_lote_pendiente(self):
+        pk = self.crear(afianzadora=self.local.id, oficina=None)
+        with mock.patch('rpp.views.enviar_factura', side_effect=ErrorEnvioCorreo('boom factura')):
+            r = self.enviar([pk], correo_factura='a@b.com')
+        self.assertEqual(r.status_code, 502)
+        lote = LoteRPP.objects.get()
+        self.assertEqual((lote.estatus, lote.error_envio), ('ENVIO_PENDIENTE', 'boom factura'))
+        self.assertEqual(TramiteRPP.objects.get(pk=pk).estatus, 'EN_PROCESO')
+
+
+class CorreoDeshabilitado(Base):
+    def setUp(self):
+        super().setUp()
+        for a in (self.foranea, self.local):
+            a.envia_correo = False
+            a.save()
+
+    def test_no_envia_correo_pero_avanza_y_exige_los_mismos_archivos(self):
+        pk = self.crear()
+        self.assertEqual(self.enviar([pk], factura_xml=None).status_code, 400)
+        r = self.enviar([pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(len(mail.outbox), 0)
+        lote = LoteRPP.objects.get()
+        self.assertEqual((lote.estatus, lote.correo_enviado_a), ('EN_ESPERA_PAGO', ''))
+        self.assertIsNone(lote.fecha_envio_correo)
+        self.assertEqual(self.comprobante(lote.pk).status_code, 200)
+        self.assertEqual(TramiteRPP.objects.get(pk=pk).estatus, 'TERMINADO')
+
+    def test_local_con_factura_tampoco_envia_correo(self):
+        pk = self.crear(afianzadora=self.local.id, oficina=None)
+        self.assertEqual(self.enviar([pk], correo_factura='a@b.com').status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_reenviar_no_aplica(self):
+        lote_id = self.enviar([self.crear()]).json()['data']['id']
+        self.assertEqual(self.client.post(self.url('reenviar-correo', lote_id)).status_code, 400)
+
+    def test_el_correo_y_la_persona_solo_son_obligatorios_si_recibe_correos(self):
+        self.client.force_authenticate(self.staff)
+        url = reverse('rpp:afianzadora-list')
+        base = {'nombre': 'Sin Correo SA', 'es_local': False, 'maneja_oficinas': False}
+        self.assertEqual(self.client.post(url, {**base, 'envia_correo': False}, format='json').status_code, 201)
+        r = self.client.post(url, {**base, 'nombre': 'Con Correo SA', 'envia_correo': True}, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('correo', r.json())
+        self.assertIn('nombre_persona', r.json())
+
+
+class ParametrosFiscales(Base):
+    def test_get_para_todos_put_solo_staff(self):
+        url = reverse('rpp:parametros-fiscales')
+        d = self.client.get(url).json()
+        self.assertEqual((d['tasa_iva'], d['retencion_isr']), ('0.1600', '0.1000'))
+        self.assertEqual(self.client.put(url, {'tasa_iva': '0.08'}, format='json').status_code, 403)
+        self.client.force_authenticate(self.staff)
+        self.assertEqual(self.client.put(url, {'tasa_iva': '0.08'}, format='json').status_code, 200)
+        self.assertEqual(self.client.get(url).json()['tasa_iva'], '0.0800')
+
+    def test_valida_rango(self):
+        self.client.force_authenticate(self.staff)
+        r = self.client.put(reverse('rpp:parametros-fiscales'), {'tasa_iva': '16'}, format='json')
+        self.assertEqual(r.status_code, 400)
+
+    def test_cambiar_parametros_solo_afecta_lo_nuevo(self):
+        viejo = self.crear(folio_registral='VIEJO')                      # IVA 16 %
+        self.client.force_authenticate(self.staff)
+        self.client.put(reverse('rpp:parametros-fiscales'),
+                        {'tasa_iva': '0.08', 'retencion_isr': '0', 'retencion_iva': '0'}, format='json')
+        self.client.force_authenticate(self.user)
+        nuevo = self.crear(folio_registral='NUEVO')                      # IVA 8 %, sin retenciones
+        d = lambda pk: self.client.get(reverse('rpp:tramite-detail', args=[pk])).json()
+        self.assertEqual((d(viejo)['iva'], d(viejo)['neto']), ('136.00', '810.33'))
+        self.assertEqual((d(nuevo)['iva'], d(nuevo)['neto']), ('68.00', '918.00'))
+        # el lote guarda las tasas vigentes al enviar y calcula con ellas
+        lote = self.enviar([nuevo]).json()['data']
+        self.assertEqual((lote['desglose']['iva'], lote['desglose']['neto']), ('68.00', '918.00'))
+
+    def test_cotizar_usa_los_parametros(self):
+        self.client.force_authenticate(self.staff)
+        self.client.put(reverse('rpp:parametros-fiscales'), {'retencion_isr': '0.05'}, format='json')
+        d = self.client.get(reverse('rpp:tramite-cotizar'), {
+            'tipo_tramite': self.tipo.id, 'tiempo_entrega': self.urgente.id, 'municipio': self.zapopan.id}).json()
+        self.assertEqual(d['retencion_isr'], '42.50')
+
+
+class Fiscal(Base):
+    def test_formula_del_excel_2200(self):
+        from decimal import Decimal as D
+        from .precios import desglose_fiscal
+        d = desglose_fiscal(2200)
+        self.assertEqual((d['iva'], d['total_factura'], d['retencion_isr'], d['retencion_iva'],
+                          d['total_retenciones'], d['neto']),
+                         (D('352.00'), D('2552.00'), D('220.00'), D('234.67'), D('454.67'), D('2097.33')))
+
+    def test_el_tramite_guarda_bruto_y_neto(self):
+        pk = self.crear()                       # 700 + 150 = 850
+        d = self.client.get(reverse('rpp:tramite-detail', args=[pk])).json()
+        self.assertEqual((d['total'], d['iva'], d['total_factura'], d['neto']),
+                         ('850.00', '136.00', '986.00', '810.33'))
+        self.assertEqual((d['retencion_isr'], d['retencion_iva']), ('85.00', '90.67'))
+
+    def test_cotizar_incluye_neto(self):
+        d = self.client.get(reverse('rpp:tramite-cotizar'), {
+            'tipo_tramite': self.tipo.id, 'tiempo_entrega': self.urgente.id, 'municipio': self.zapopan.id}).json()
+        self.assertEqual((d['total'], d['neto']), ('850.00', '810.33'))
+
+    def test_el_lote_calcula_sobre_la_suma_como_una_sola_factura(self):
+        ids = [self.crear(folio_registral=f'N-{i}') for i in range(3)]       # 3 × 850 = 2550
+        d = self.enviar(ids).json()['data']
+        self.assertEqual(d['total'], '2550.00')
+        self.assertEqual((d['desglose']['iva'], d['desglose']['neto']), ('408.00', '2431.00'))
+        t = self.client.get(reverse('rpp:tramite-totales'), {'ids': ','.join(map(str, ids))}).json()
+        self.assertEqual(t['neto'], '2431.00')
 
 
 class FlujoNoLocal(Base):
@@ -292,9 +434,10 @@ class FlujoNoLocal(Base):
         self.assertEqual(self.enviar([pk]).status_code, 400)
 
     def test_comprobante_solo_en_espera_de_pago(self):
-        pk = self.crear(afianzadora=self.local.id, oficina=None)
-        lote_id = self.enviar([pk], facturas=False).json()['data']['id']   # local: ya terminó
-        self.assertEqual(self.comprobante(lote_id).status_code, 400)
+        pk = self.crear()
+        lote_id = self.enviar([pk]).json()['data']['id']
+        self.assertEqual(self.comprobante(lote_id).status_code, 200)
+        self.assertEqual(self.comprobante(lote_id).status_code, 400)       # ya terminó: no se repite
 
     def test_comprobante_invalido(self):
         pk = self.crear()

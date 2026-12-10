@@ -1,9 +1,9 @@
 # rpp/serializers.py
 from rest_framework import serializers
 
-from .models import (AfianzadoraRPP, CostoMunicipioRPP, EstadoRPP, MunicipioRPP, OficinaRPP,
+from .models import (ParametrosFiscalesRPP, AfianzadoraRPP, CostoMunicipioRPP, EstadoRPP, MunicipioRPP, OficinaRPP,
                      LoteRPP, TiempoEntregaRPP, TipoTramiteRPP, TramiteRPP)
-from .precios import calcular_precio
+from .precios import calcular_precio, desglose_fiscal
 
 
 class OficinaRPPSerializer(serializers.ModelSerializer):
@@ -20,8 +20,21 @@ class AfianzadoraRPPSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = AfianzadoraRPP
-        fields = ['id', 'nombre', 'maneja_oficinas', 'es_local', 'correo', 'nombre_persona',
+        fields = ['id', 'nombre', 'maneja_oficinas', 'es_local', 'envia_correo', 'correo', 'nombre_persona',
                   'plantilla_asunto', 'plantilla_correo', 'activo', 'oficinas']
+
+    def validate(self, attrs):
+        inst = self.instance
+        get = lambda k: attrs.get(k, getattr(inst, k, '' if k != 'envia_correo' else True))
+        if get('envia_correo'):
+            errores = {}
+            if not (get('correo') or '').strip():
+                errores['correo'] = 'El correo es obligatorio si la afianzadora recibe correos.'
+            if not (get('nombre_persona') or '').strip():
+                errores['nombre_persona'] = 'La persona es obligatoria si la afianzadora recibe correos.'
+            if errores:
+                raise serializers.ValidationError(errores)
+        return attrs
 
 
 class TiempoEntregaRPPSerializer(serializers.ModelSerializer):
@@ -81,6 +94,7 @@ class TramiteRPPSerializer(serializers.ModelSerializer):
     es_local = serializers.BooleanField(source='afianzadora.es_local', read_only=True)
     estatus_display = serializers.CharField(source='get_estatus_display', read_only=True)
     # Datos del lote (factura, comprobante y correo son del lote, no de cada trámite)
+    envia_correo = serializers.BooleanField(source='afianzadora.envia_correo', read_only=True)
     lote_estatus = serializers.CharField(source='lote.estatus', read_only=True, allow_null=True, default=None)
     factura_pdf = serializers.FileField(source='lote.factura_pdf', read_only=True, allow_null=True)
     factura_xml = serializers.FileField(source='lote.factura_xml', read_only=True, allow_null=True)
@@ -96,6 +110,7 @@ class TramiteRPPSerializer(serializers.ModelSerializer):
             'estado_nombre', 'municipio_nombre', 'afianzadora', 'afianzadora_nombre', 'es_local', 'oficina', 'oficina_nombre', 'documento',
             'tipo_tramite', 'tipo_tramite_nombre', 'tiempo_entrega', 'tiempo_entrega_nombre',
             'costo_tramite', 'recargo_entrega', 'total', 'costo_por_municipio',
+            'iva', 'total_factura', 'retencion_isr', 'retencion_iva', 'neto', 'envia_correo',
             'estatus', 'estatus_display',
             'certificado', 'lote', 'lote_estatus',
             'factura_pdf', 'factura_xml', 'comprobante_pago',
@@ -104,6 +119,8 @@ class TramiteRPPSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             'costo_tramite', 'recargo_entrega', 'total', 'costo_por_municipio', 'estatus',
+            'iva', 'total_factura', 'retencion_isr', 'retencion_iva', 'neto',
+            'tasa_iva', 'tasa_ret_isr', 'tasa_ret_iva',
             'certificado', 'lote', 'fecha_creacion', 'fecha_terminado',
         ]
 
@@ -173,7 +190,7 @@ class TramiteEnLoteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TramiteRPP
-        fields = ['id', 'folio_registral', 'nombre_cliente', 'tipo_tramite_nombre', 'total', 'certificado', 'estatus']
+        fields = ['id', 'folio_registral', 'nombre_cliente', 'tipo_tramite_nombre', 'total', 'neto', 'certificado', 'estatus']
 
 
 class LoteRPPSerializer(serializers.ModelSerializer):
@@ -181,15 +198,36 @@ class LoteRPPSerializer(serializers.ModelSerializer):
     es_local = serializers.BooleanField(source='afianzadora.es_local', read_only=True)
     estatus_display = serializers.CharField(source='get_estatus_display', read_only=True)
     tramites = TramiteEnLoteSerializer(many=True, read_only=True)
-    total = serializers.SerializerMethodField()
+    envia_correo = serializers.BooleanField(source='afianzadora.envia_correo', read_only=True)
+    total = serializers.SerializerMethodField()      # bruto (subtotal) del lote
+    desglose = serializers.SerializerMethodField()   # IVA, retenciones y neto sobre el subtotal del lote
 
     class Meta:
         model = LoteRPP
-        fields = ['id', 'afianzadora', 'afianzadora_nombre', 'es_local', 'estatus', 'estatus_display',
-                  'factura_pdf', 'factura_xml', 'comprobante_pago',
+        fields = ['id', 'afianzadora', 'afianzadora_nombre', 'es_local', 'envia_correo', 'estatus', 'estatus_display',
+                  'factura_pdf', 'factura_xml', 'comprobante_pago', 'correo_factura',
                   'correo_enviado_a', 'fecha_envio_correo', 'error_envio',
-                  'fecha_creacion', 'fecha_terminado', 'tramites', 'total']
+                  'fecha_creacion', 'fecha_terminado', 'tramites', 'total', 'desglose']
         read_only_fields = fields
 
     def get_total(self, obj):
         return str(sum((t.total for t in obj.tramites.all()), 0))
+
+    def get_desglose(self, obj):
+        # La factura es UNA por lote: el desglose se calcula sobre la suma, como en el Excel
+        d = desglose_fiscal(sum((t.total for t in obj.tramites.all()), 0),
+                            (obj.tasa_iva, obj.tasa_ret_isr, obj.tasa_ret_iva))
+        return {k: str(v) for k, v in d.items()}
+
+
+class ParametrosFiscalesRPPSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ParametrosFiscalesRPP
+        fields = ['tasa_iva', 'retencion_isr', 'retencion_iva']
+
+    def validate(self, attrs):
+        for campo, tope in (('tasa_iva', 1), ('retencion_isr', 1), ('retencion_iva', 1)):
+            v = attrs.get(campo)
+            if v is not None and not (0 <= v <= tope):
+                raise serializers.ValidationError({campo: 'Debe estar entre 0 y 1 (por ejemplo 0.16 = 16 %).'})
+        return attrs

@@ -69,8 +69,11 @@ def _leer(f):
         f.close()
 
 
-def _adjuntos(lote):
-    """Certificado de cada trámite (nombre con el folio para no repetir). No local: + factura PDF y XML."""
+def _adjuntos(lote, con_factura=None):
+    """Certificado de cada trámite (nombre con el folio para no repetir) + factura PDF y XML si `con_factura`
+    (por defecto: solo si la afianzadora NO es local; en las locales la factura va en su propio correo)."""
+    if con_factura is None:
+        con_factura = not lote.afianzadora.es_local
     usados = set()
     for t in lote.tramites.order_by('pk'):
         if not t.certificado:
@@ -84,7 +87,7 @@ def _adjuntos(lote):
             n += 1
         usados.add(nombre)
         yield nombre, contenido
-    if not lote.afianzadora.es_local:
+    if con_factura:
         for campo in ('factura_pdf', 'factura_xml'):
             f = getattr(lote, campo)
             if not f:
@@ -110,3 +113,27 @@ def enviar_lote(lote):
         logger.exception('Falló el envío de correo RPP (lote %s)', lote.pk)
         raise ErrorEnvioCorreo(f'No se pudo enviar el correo a {a.correo}: {exc}') from exc
     return a.correo
+
+
+def enviar_factura(lote):
+    """
+    Afianzadora LOCAL con factura: correo aparte, al correo capturado, con la factura (PDF+XML) Y el
+    certificado de cada trámite. No usa la plantilla de la afianzadora (el destinatario es otro).
+    """
+    destino = lote.correo_factura
+    ctx = variables(lote)
+    msg = EmailMessage(
+        subject=f'Factura y certificados RPP · {ctx["cantidad"]} trámite(s) · Folio(s) {ctx["folio_registral"]}',
+        body=(f'Hola,\n\nAdjuntamos la factura y los certificados de los siguientes trámites:\n\n'
+              f'{ctx["detalle"]}\n\nSaludos.'),
+        from_email=settings.DEFAULT_FROM_EMAIL, to=[destino])
+    try:
+        for nombre, contenido in _adjuntos(lote, con_factura=True):
+            msg.attach(nombre, contenido)
+        msg.send(fail_silently=False)
+    except ErrorEnvioCorreo:
+        raise
+    except Exception as exc:
+        logger.exception('Falló el envío de factura RPP (lote %s)', lote.pk)
+        raise ErrorEnvioCorreo(f'No se pudo enviar la factura a {destino}: {exc}') from exc
+    return destino

@@ -33,6 +33,8 @@ export const getTramiteRpp = (id) => fetchApi(`${BASE}/tramites/${id}/`);
 export const crearTramiteRpp = (formData) =>
   fetchApi(`${BASE}/tramites/`, { method: "POST", body: formData });
 export const cotizarRpp = (params) => fetchApi(`${BASE}/tramites/cotizar/${qs(params)}`);
+// bruto, IVA, retenciones y neto de varios trámites como UNA factura
+export const getTotalesRpp = (ids) => fetchApi(`${BASE}/tramites/totales/?ids=${ids.join(",")}`);
 export const getResumenRpp = (filtros = {}) => fetchApi(`${BASE}/tramites/resumen/${qs(filtros)}`);
 
 // ---------- Lotes (envío de varios trámites en un solo correo) ----------
@@ -47,6 +49,10 @@ export const reenviarCorreoLoteRpp = (id) =>
 export const cancelarLoteRpp = (id) => fetchApi(`${BASE}/lotes/${id}/cancelar/`, { method: "POST" });
 
 // ---------- Catálogos ----------
+// Parámetros de la fórmula de honorarios (IVA, retención de ISR, retención de IVA). Fracciones: 0.16 = 16 %.
+export const getParametrosFiscalesRpp = () => fetchApi(`${BASE}/parametros-fiscales/`);
+export const saveParametrosFiscalesRpp = (data) => fetchApi(`${BASE}/parametros-fiscales/`, json("PUT", data));
+
 export const getAfianzadorasRpp = () => fetchApi(`${BASE}/afianzadoras/`);
 export const saveAfianzadoraRpp = (data, id) =>
   fetchApi(id ? `${BASE}/afianzadoras/${id}/` : `${BASE}/afianzadoras/`, json(id ? "PUT" : "POST", data));

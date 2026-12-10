@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, Mail } from "lucide-react";
 import {
-  ArchivoInput, EnlaceArchivo, EstatusBadge, ModalShell, btnPrimary, btnSecondary, money,
+  ArchivoInput, Desglose, EnlaceArchivo, EstatusBadge, ModalShell, btnPrimary, btnSecondary, money,
 } from "./ui";
 import {
   cancelarLoteRpp, getLoteRpp, mensajeError, reenviarCorreoLoteRpp, subirComprobanteLoteRpp,
@@ -76,7 +76,7 @@ export default function TramiteDetalleModal({ tramite: t, onClose, onCambio }) {
     >
       <div className="mb-4 flex items-center gap-3">
         <EstatusBadge estatus={t.estatus} />
-        <span className="text-sm text-gray-500">{t.es_local ? "Afianzadora local" : "Afianzadora no local (con factura)"}</span>
+        <span className="text-sm text-gray-500">{t.es_local ? "Afianzadora local" : "Afianzadora no local (con factura)"}{t.envia_correo === false ? " · sin envío de correos" : ""}</span>
       </div>
 
       <dl className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -86,20 +86,25 @@ export default function TramiteDetalleModal({ tramite: t, onClose, onCambio }) {
         <Dato label="Trámite">{t.tipo_tramite_nombre}</Dato>
         <Dato label="Tiempo de entrega">{t.tiempo_entrega_nombre}</Dato>
         <Dato label="Registrado">{fechaHora(t.fecha_creacion)}</Dato>
-        <Dato label="Costo">
+        <Dato label="Costo (bruto)">
           {money(t.costo_tramite)} {t.costo_por_municipio ? "(municipio)" : "(base)"} + {money(t.recargo_entrega)} ={" "}
           <strong>{money(t.total)}</strong>
         </Dato>
         <Dato label="Terminado">{fechaHora(t.fecha_terminado)}</Dato>
       </dl>
 
+      <section className="mt-5 max-w-sm rounded-xl border border-gray-200 p-4" aria-label="Resumen del trámite">
+        <h3 className="mb-2 text-sm font-semibold text-gray-900">Resumen del trámite</h3>
+        <Desglose d={t} />
+      </section>
+
       <h3 className="mb-2 mt-6 text-sm font-semibold text-gray-900">Archivos</h3>
       <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-5">
         <Dato label="Documento"><EnlaceArchivo url={t.documento} label="Ver" /></Dato>
         <Dato label="Certificado"><EnlaceArchivo url={t.certificado} label="Ver" /></Dato>
-        {!t.es_local && <Dato label="Factura PDF"><EnlaceArchivo url={t.factura_pdf} label="Ver" /></Dato>}
-        {!t.es_local && <Dato label="Factura XML"><EnlaceArchivo url={t.factura_xml} label="Ver" /></Dato>}
-        {!t.es_local && <Dato label="Comprobante"><EnlaceArchivo url={t.comprobante_pago} label="Ver" /></Dato>}
+        {(!t.es_local || t.factura_pdf) && <Dato label="Factura PDF"><EnlaceArchivo url={t.factura_pdf} label="Ver" /></Dato>}
+        {(!t.es_local || t.factura_xml) && <Dato label="Factura XML"><EnlaceArchivo url={t.factura_xml} label="Ver" /></Dato>}
+        <Dato label="Comprobante"><EnlaceArchivo url={t.comprobante_pago} label="Ver" /></Dato>
       </dl>
 
       {!t.lote && t.estatus === "EN_PROCESO" && (
@@ -117,8 +122,12 @@ export default function TramiteDetalleModal({ tramite: t, onClose, onCambio }) {
             <span className="text-xs font-semibold text-gray-600">{lote.estatus_display}</span>
           </div>
           <p className="mt-1 text-sm text-gray-600">
-            {lote.correo_enviado_a ? `Correo enviado a ${lote.correo_enviado_a} · ${fechaHora(lote.fecha_envio_correo)}` : "El correo aún no se ha enviado."}
+            {!lote.envia_correo
+              ? "Esta afianzadora no recibe correos: solo se cargaron los archivos."
+              : lote.correo_enviado_a ? `Correo enviado a ${lote.correo_enviado_a} · ${fechaHora(lote.fecha_envio_correo)}` : "El correo aún no se ha enviado."}
           </p>
+          {lote.correo_factura && lote.envia_correo && <p className="mt-1 text-sm text-gray-600">Factura enviada aparte a {lote.correo_factura}.</p>}
+          <div className="mt-3 max-w-sm rounded-lg bg-gray-50 p-3"><Desglose d={lote.desglose} titulo="Bruto y neto del lote" /></div>
           {otros.length > 0 && (
             <p className="mt-1 text-sm text-gray-500">También en este lote: {otros.map((x) => x.folio_registral).join(", ")}.</p>
           )}
@@ -152,12 +161,12 @@ export default function TramiteDetalleModal({ tramite: t, onClose, onCambio }) {
                 <button type="button" className={btnPrimary} onClick={subirComprobante} disabled={ocupado}>
                   {ocupado ? "Guardando…" : "Subir comprobante y terminar lote"}
                 </button>
-                <button type="button" className={btnSecondary} onClick={reenviar} disabled={ocupado}>Reenviar correo</button>
+                {lote.envia_correo && <button type="button" className={btnSecondary} onClick={reenviar} disabled={ocupado}>Reenviar correo</button>}
               </div>
             </div>
           )}
 
-          {lote.estatus === "TERMINADO" && (
+          {lote.estatus === "TERMINADO" && lote.envia_correo && (
             <div className="mt-3">
               <button type="button" className={btnSecondary} onClick={reenviar} disabled={ocupado}>
                 <Mail size={16} className="mr-2 inline" />Reenviar correo

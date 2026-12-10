@@ -2,6 +2,8 @@
 import logging
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Count, ProtectedError, Sum
 from django.utils import timezone
@@ -13,13 +15,14 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .correo import ErrorEnvioCorreo, enviar_lote
-from .models import (AfianzadoraRPP, CostoMunicipioRPP, EstadoRPP, MunicipioRPP, OficinaRPP,
+from .correo import ErrorEnvioCorreo, enviar_factura, enviar_lote
+from .models import (ParametrosFiscalesRPP, AfianzadoraRPP, CostoMunicipioRPP, EstadoRPP, MunicipioRPP, OficinaRPP,
                      LoteRPP, TiempoEntregaRPP, TipoTramiteRPP, TramiteRPP)
 from .permissions import SoloAdminEscribe
-from .precios import calcular_precio
-from .serializers import (AfianzadoraRPPSerializer, LoteRPPSerializer, CostoMunicipioRPPSerializer, EstadoRPPSerializer,
+from .precios import calcular_precio, desglose_fiscal, tasas_actuales
+from .serializers import (ParametrosFiscalesRPPSerializer, AfianzadoraRPPSerializer, LoteRPPSerializer, CostoMunicipioRPPSerializer, EstadoRPPSerializer,
                           MunicipioRPPSerializer, OficinaRPPSerializer, TiempoEntregaRPPSerializer, TipoTramiteRPPSerializer,
                           TramiteRPPSerializer)
 from .validadores import validar_pdf, validar_pdf_o_imagen, validar_xml
@@ -199,6 +202,16 @@ class TramiteRPPViewSet(viewsets.ModelViewSet):
         p = calcular_precio(tipo, tiempo, municipio)
         return Response({k: (str(v) if isinstance(v, Decimal) else v) for k, v in p.items()})
 
+    @action(detail=False, methods=['get'])
+    def totales(self, request):
+        """GET ?ids=1,2,3 → bruto, IVA, retenciones y neto de esos trámites como UNA factura (un lote)."""
+        try:
+            ids = [int(i) for i in request.query_params.get('ids', '').split(',') if i]
+        except ValueError:
+            raise ValidationError('ids inválidos.')
+        suma = sum((t.total for t in TramiteRPP.objects.filter(pk__in=ids)), Decimal('0'))
+        return Response({k: str(x) for k, x in desglose_fiscal(suma).items()})
+
     # ---------- Resumen para los tiles de la lista ----------
     @action(detail=False, methods=['get'])
     def resumen(self, request):
@@ -254,35 +267,40 @@ class LoteRPPViewSet(viewsets.ReadOnlyModelViewSet):
             t.save()
 
     def _enviar_y_avanzar(self, lote, avanzar):
-        """Envía el correo; solo si sale bien cambia el estatus. Si falla, conserva los archivos."""
-        try:
-            destino = enviar_lote(lote)
-        except ErrorEnvioCorreo as exc:
-            lote.error_envio = str(exc)
-            lote.save(update_fields=['error_envio'])
-            return self._responder(
-                lote, status.HTTP_502_BAD_GATEWAY,
-                {'detail': f'Los archivos se guardaron pero el correo NO se envió. {exc} '
-                           'Usa «Reenviar correo» cuando se resuelva.'})
+        """
+        Envía el/los correos; solo si salen bien cambia el estatus (siempre a En espera de pago: ahora
+        TODOS los lotes, locales o no, cierran con un comprobante). Si la afianzadora tiene los correos
+        deshabilitados no se envía nada y el flujo avanza igual. Si falla, conserva los archivos.
+        """
         ahora = timezone.now()
-        lote.correo_enviado_a = destino
-        lote.fecha_envio_correo = ahora
+        if lote.afianzadora.envia_correo:
+            try:
+                destino = enviar_lote(lote)
+                if lote.afianzadora.es_local and lote.correo_factura:
+                    enviar_factura(lote)
+            except ErrorEnvioCorreo as exc:
+                lote.error_envio = str(exc)
+                lote.save(update_fields=['error_envio'])
+                return self._responder(
+                    lote, status.HTTP_502_BAD_GATEWAY,
+                    {'detail': f'Los archivos se guardaron pero el correo NO se envió. {exc} '
+                               'Usa «Reenviar correo» cuando se resuelva.'})
+            lote.correo_enviado_a = destino
+            lote.fecha_envio_correo = ahora
         lote.error_envio = ''
         if avanzar:
-            if lote.afianzadora.es_local:
-                lote.estatus, lote.fecha_terminado = LoteRPP.TERMINADO, ahora
-                self._marcar(lote, TramiteRPP.TERMINADO, ahora)
-            else:
-                lote.estatus = LoteRPP.EN_ESPERA_PAGO
-                self._marcar(lote, TramiteRPP.EN_ESPERA_PAGO)
+            lote.estatus = LoteRPP.EN_ESPERA_PAGO
+            self._marcar(lote, TramiteRPP.EN_ESPERA_PAGO)
         lote.save()
         return self._responder(lote)
 
     @action(detail=False, methods=['post'])
     def enviar(self, request):
         """
-        multipart: tramites=<id> (repetido), certificado_<id>=<pdf> por trámite y, si la afianzadora
-        no es local, factura_pdf + factura_xml (una sola factura para todo el lote).
+        multipart: tramites=<id> (repetido), certificado_<id>=<pdf> por trámite y una sola factura
+        (factura_pdf + factura_xml) para todo el lote: obligatoria si la afianzadora no es local; en las
+        locales es opcional y, si se manda, exige correo_factura (a quién se le envía). Todos quedan
+        En espera de pago.
         """
         try:
             ids = sorted({int(i) for i in request.data.getlist('tramites')})
@@ -312,14 +330,26 @@ class LoteRPPViewSet(viewsets.ReadOnlyModelViewSet):
                 validar_pdf(f, f'certificado_{t.pk}')
                 certs[t.pk] = f
             fpdf = fxml = None
+            correo_factura = ''
             if not afianzadora.es_local:
                 fpdf = _archivo(request, 'factura_pdf', validar_pdf)
                 fxml = _archivo(request, 'factura_xml', validar_xml)
+            elif any(k in request.FILES for k in ('factura_pdf', 'factura_xml')) or request.data.get('correo_factura'):
+                # Local con factura (opcional): hay que decir a quién se manda
+                fpdf = _archivo(request, 'factura_pdf', validar_pdf)
+                fxml = _archivo(request, 'factura_xml', validar_xml)
+                correo_factura = (request.data.get('correo_factura') or '').strip()
+                try:
+                    validate_email(correo_factura)
+                except DjangoValidationError:
+                    raise ValidationError({'correo_factura': 'Escribe un correo válido para enviar la factura.'})
 
             def guardar():
-                lote = LoteRPP.objects.create(afianzadora=afianzadora, creado_por=request.user)
-                if not afianzadora.es_local:
-                    lote.factura_pdf, lote.factura_xml = fpdf, fxml
+                iva, isr, riva = tasas_actuales()   # la factura se calcula con las tasas vigentes al enviar
+                lote = LoteRPP.objects.create(afianzadora=afianzadora, creado_por=request.user,
+                                              tasa_iva=iva, tasa_ret_isr=isr, tasa_ret_iva=riva)
+                if fpdf is not None:
+                    lote.factura_pdf, lote.factura_xml, lote.correo_factura = fpdf, fxml, correo_factura
                     lote.save()
                 for t in tramites:
                     t.lote = lote
@@ -335,6 +365,8 @@ class LoteRPPViewSet(viewsets.ReadOnlyModelViewSet):
     def reenviar_correo(self, request, pk=None):
         """Envío pendiente → envía y avanza. En espera de pago / Terminado → reenvía sin cambiar estatus."""
         lote = self.get_object()
+        if not lote.afianzadora.envia_correo:
+            raise ValidationError('Esta afianzadora tiene los correos deshabilitados.')
         return self._enviar_y_avanzar(lote, avanzar=lote.estatus == LoteRPP.ENVIO_PENDIENTE)
 
     @action(detail=True, methods=['post'])
@@ -359,7 +391,7 @@ class LoteRPPViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='subir-comprobante')
     def subir_comprobante(self, request, pk=None):
-        """En espera de pago → Terminado (el lote y todos sus trámites)."""
+        """En espera de pago → Terminado (el lote y todos sus trámites). Aplica a todos los lotes, locales o no."""
         lote = self.get_object()
         if lote.estatus != LoteRPP.EN_ESPERA_PAGO:
             raise ValidationError('El comprobante solo se sube cuando el lote está En espera de pago.')
@@ -373,3 +405,19 @@ class LoteRPPViewSet(viewsets.ReadOnlyModelViewSet):
 
         _guardar(guardar)
         return self._responder(lote)
+
+
+class ParametrosFiscalesRPPView(APIView):
+    """GET (cualquier usuario autenticado) / PUT-PATCH (solo staff): parámetros de la fórmula de honorarios."""
+    permission_classes = [SoloAdminEscribe]
+
+    def get(self, request):
+        return Response(ParametrosFiscalesRPPSerializer(ParametrosFiscalesRPP.actual()).data)
+
+    def put(self, request):
+        ser = ParametrosFiscalesRPPSerializer(ParametrosFiscalesRPP.actual(), data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(ser.data)
+
+    patch = put

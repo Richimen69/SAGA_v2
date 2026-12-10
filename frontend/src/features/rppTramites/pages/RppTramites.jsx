@@ -187,15 +187,16 @@ export default function RppTramites() {
               <th className="px-4 py-3">Afianzadora</th>
               <th className="px-4 py-3">Trámite</th>
               <th className="px-4 py-3">Entrega</th>
-              <th className="px-4 py-3 text-right">Total</th>
+              <th className="px-4 py-3 text-right" title="Precio sin IVA">Bruto</th>
+              <th className="px-4 py-3 text-right" title="Total de la factura menos retenciones de ISR e IVA">Neto</th>
               <th className="px-4 py-3">Estatus</th>
               <th className="px-4 py-3">Documentos</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {cargando && <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-500">Cargando…</td></tr>}
+            {cargando && <tr><td colSpan={10} className="px-4 py-8 text-center text-gray-500">Cargando…</td></tr>}
             {!cargando && tramites.length === 0 && (
-              <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-500">No hay trámites que mostrar.</td></tr>
+              <tr><td colSpan={10} className="px-4 py-8 text-center text-gray-500">No hay trámites que mostrar.</td></tr>
             )}
             {tramites.map((t) => {
               const marcado = seleccion.has(t.id);
@@ -215,8 +216,10 @@ export default function RppTramites() {
                   <td className="px-4 py-3">{t.tipo_tramite_nombre}</td>
                   <td className="px-4 py-3">{t.tiempo_entrega_nombre}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{money(t.total)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-[#003f4f]">{money(t.neto)}</td>
                   <td className="px-4 py-3">
                     <EstatusBadge estatus={t.estatus} />
+                    {t.lote && <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600" title="Factura y comprobante son del lote completo">Lote #{t.lote}</span>}
                     {t.lote_estatus === "ENVIO_PENDIENTE" && <span className="ml-2 text-xs font-semibold text-red-600">correo pendiente</span>}
                   </td>
                   <td className="px-4 py-3"><IconosDocumentos tramite={t} /></td>
@@ -247,7 +250,7 @@ export default function RppTramites() {
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-gray-700">
               <strong>{elegidos.length}</strong> {elegidos.length === 1 ? "trámite seleccionado" : "trámites seleccionados"}
-              {" · "}{nombreAfianzadoraElegida}{" · "}<strong>{money(totalElegido)}</strong>
+              {" · "}{nombreAfianzadoraElegida}{" · "}<strong>{money(totalElegido)}</strong> bruto
             </p>
             <div className="flex gap-3">
               <button type="button" className="h-11 rounded-[10px] border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50" onClick={limpiarSeleccion}>

@@ -179,7 +179,7 @@ export default function NuevoTramiteModal({ onClose, onCreado }) {
           <input className={inputCls(errores.folio_registral)} value={f.folio_registral} onChange={set("folio_registral")} aria-label="Folio registral" />
         </Field>
         <Field label="Propietario" required error={errores.nombre_cliente}>
-          <input className={inputCls(errores.nombre_cliente)} value={f.nombre_cliente} onChange={set("nombre_cliente")} aria-label="Nombre del cliente" />
+          <input className={inputCls(errores.nombre_cliente)} value={f.nombre_cliente} onChange={set("nombre_cliente")} aria-label="Propietario" />
         </Field>
 
         <div className="md:col-span-2">
@@ -255,7 +255,11 @@ export default function NuevoTramiteModal({ onClose, onCreado }) {
               <p className="text-xs text-amber-800">Este municipio no tiene costo propio para el trámite; se aplica el costo base.</p>
             )}
             <div className="flex justify-between border-t border-[#003f4f]/20 pt-1 text-base font-bold text-[#003f4f]">
-              <dt>Total</dt><dd>{money(cotizacion.total)}</dd>
+              <dt>Total (bruto)</dt><dd>{money(cotizacion.total)}</dd>
+            </div>
+            <div className="flex justify-between text-xs text-gray-600"><dt>IVA {money(cotizacion.iva)} · Retenciones {money(Number(cotizacion.retencion_isr) + Number(cotizacion.retencion_iva))}</dt><dd /></div>
+            <div className="flex justify-between text-base font-bold text-[#003f4f]">
+              <dt>Neto a depositar</dt><dd>{money(cotizacion.neto)}</dd>
             </div>
           </dl>
         )}

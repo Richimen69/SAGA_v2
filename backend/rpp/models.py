@@ -8,16 +8,45 @@ from simple_history.models import HistoricalRecords
 from .storage import rpp_storage
 
 
+class ParametrosFiscalesRPP(models.Model):
+    """
+    Parámetros de la fórmula de honorarios (un solo registro, editable por staff). Cada trámite y cada
+    lote guardan la tasa con la que se calcularon: cambiar esto solo afecta a lo que se cree después.
+    """
+    tasa_iva = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0.16'),
+                                   help_text='Fracción: 0.16 = 16 %.')
+    retencion_isr = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0.10'),
+                                        help_text='Sobre el subtotal. 0.10 = 10 %.')
+    retencion_iva = models.DecimalField(max_digits=12, decimal_places=10, default=Decimal('0.6666666667'),
+                                        help_text='Fracción DEL IVA que se retiene. 2/3 = 0.6666666667.')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Parámetros fiscales RPP'
+        verbose_name_plural = 'Parámetros fiscales RPP'
+
+    @classmethod
+    def actual(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return 'Parámetros fiscales RPP'
+
+
 class AfianzadoraRPP(models.Model):
     """Catálogo propio del RPP (independiente del catálogo legacy de afianzadoras)."""
     nombre = models.CharField(max_length=150, unique=True)
     maneja_oficinas = models.BooleanField(
         default=False, help_text='Si es True, el formulario del trámite muestra el campo Oficina.')
     es_local = models.BooleanField(
-        default=False, help_text='Local: solo se envía el certificado y termina. '
-                                 'No local: se factura y queda en espera de pago.')
-    correo = models.EmailField()
-    nombre_persona = models.CharField(max_length=150)
+        default=False, help_text='No local: el correo lleva certificados + factura. '
+                                 'Local: solo certificados; la factura es opcional y se manda aparte a un correo que se captura.')
+    envia_correo = models.BooleanField(
+        default=True, help_text='Si es False, el sistema NO manda correos a esta afianzadora '
+                                '(los archivos se cargan y el flujo avanza igual).')
+    correo = models.EmailField(blank=True, default='')
+    nombre_persona = models.CharField(max_length=150, blank=True, default='')
     plantilla_asunto = models.CharField(max_length=200, blank=True, default='')
     plantilla_correo = models.TextField(
         blank=True, default='',
@@ -176,6 +205,12 @@ class LoteRPP(models.Model):
     factura_pdf = models.FileField(upload_to=ruta_factura_pdf, storage=rpp_storage, blank=True, null=True)
     factura_xml = models.FileField(upload_to=ruta_factura_xml, storage=rpp_storage, blank=True, null=True)
     comprobante_pago = models.FileField(upload_to=ruta_comprobante, storage=rpp_storage, blank=True, null=True)
+    # tasas con las que se calcula la factura del lote (snapshot al crearlo)
+    tasa_iva = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0.16'))
+    tasa_ret_isr = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0.10'))
+    tasa_ret_iva = models.DecimalField(max_digits=12, decimal_places=10, default=Decimal('0.6666666667'))
+    correo_factura = models.EmailField(
+        blank=True, default='', help_text='Solo afianzadora local con factura: a quién se manda la factura.')
     correo_enviado_a = models.EmailField(blank=True, default='')
     fecha_envio_correo = models.DateTimeField(blank=True, null=True)
     error_envio = models.TextField(blank=True, default='')
@@ -219,7 +254,17 @@ class TramiteRPP(models.Model):
     # Snapshot de precio (no cambia si luego se edita el catálogo)
     costo_tramite = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
     recargo_entrega = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
-    total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
+    total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))   # BRUTO (subtotal)
+    # Desglose fiscal (misma fórmula del Excel de honorarios); neto = lo que se deposita
+    iva = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
+    total_factura = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
+    retencion_isr = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
+    retencion_iva = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
+    neto = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
+    # tasas con las que se calculó (snapshot de ParametrosFiscalesRPP)
+    tasa_iva = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0.16'))
+    tasa_ret_isr = models.DecimalField(max_digits=7, decimal_places=4, default=Decimal('0.10'))
+    tasa_ret_iva = models.DecimalField(max_digits=12, decimal_places=10, default=Decimal('0.6666666667'))
     costo_por_municipio = models.BooleanField(
         default=False, help_text='True si el costo vino de un costo específico del municipio.')
 

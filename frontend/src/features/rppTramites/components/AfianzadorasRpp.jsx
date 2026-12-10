@@ -8,7 +8,7 @@ import {
 } from "../services/rppTramites.service";
 
 const VACIA = {
-  nombre: "", correo: "", nombre_persona: "", es_local: false, maneja_oficinas: false, activo: true,
+  nombre: "", correo: "", nombre_persona: "", es_local: false, envia_correo: true, maneja_oficinas: false, activo: true,
   plantilla_asunto: "", plantilla_correo: "",
 };
 const VARIABLES = ["nombre_persona", "folio_registral", "nombre_cliente", "afianzadora", "tipo_tramite", "direccion", "estado", "municipio", "oficina"];
@@ -79,8 +79,10 @@ function AfianzadoraModal({ inicial, onClose, onGuardado }) {
   const guardar = async () => {
     const e = {};
     if (!f.nombre.trim()) e.nombre = "Obligatorio";
-    if (!/^\S+@\S+\.\S+$/.test(f.correo.trim())) e.correo = "Correo inválido";
-    if (!f.nombre_persona.trim()) e.nombre_persona = "Obligatorio";
+    if (f.envia_correo) {
+      if (!/^\S+@\S+\.\S+$/.test(f.correo.trim())) e.correo = "Correo inválido";
+      if (!f.nombre_persona.trim()) e.nombre_persona = "Obligatorio";
+    }
     setErrores(e);
     if (Object.keys(e).length) { toast.error("Revisa los campos marcados"); return; }
     setGuardando(true);
@@ -105,15 +107,17 @@ function AfianzadoraModal({ inicial, onClose, onGuardado }) {
         <Field label="Nombre" required error={errores.nombre}>
           <input className={inputCls(errores.nombre)} value={f.nombre} onChange={set("nombre")} aria-label="Nombre" />
         </Field>
-        <Field label="Nombre de la persona" required error={errores.nombre_persona} hint="A quien va dirigido el correo.">
+        <Field label="Nombre de la persona" required={f.envia_correo} error={errores.nombre_persona} hint="A quien va dirigido el correo.">
           <input className={inputCls(errores.nombre_persona)} value={f.nombre_persona} onChange={set("nombre_persona")} aria-label="Nombre de la persona" />
         </Field>
         <div className="md:col-span-2">
-          <Field label="Correo electrónico" required error={errores.correo}>
+          <Field label="Correo electrónico" required={f.envia_correo} error={errores.correo}>
             <input type="email" className={inputCls(errores.correo)} value={f.correo} onChange={set("correo")} aria-label="Correo electrónico" />
           </Field>
         </div>
-        <Check label="Es local" hint="Solo se envía el certificado y el trámite termina. Si no, se factura y espera pago."
+        <Check label="Enviar correos a esta afianzadora" hint="Si lo apagas, el sistema no manda correos: solo se cargan los archivos y el flujo avanza igual."
+          checked={f.envia_correo} onChange={(v) => setF((p) => ({ ...p, envia_correo: v }))} />
+        <Check label="Es local" hint="El correo lleva solo los certificados; la factura es opcional y se manda aparte a un correo que se captura. Si no es local, la factura va en el mismo correo."
           checked={f.es_local} onChange={(v) => setF((p) => ({ ...p, es_local: v }))} />
         <Check label="Maneja oficinas" hint="El formulario del trámite pedirá la oficina."
           checked={f.maneja_oficinas} onChange={(v) => setF((p) => ({ ...p, maneja_oficinas: v }))} />
@@ -167,7 +171,9 @@ export default function AfianzadorasRpp() {
             {items.map((a) => (
               <tr key={a.id}>
                 <td className="px-4 py-3 font-medium text-gray-900">{a.nombre}</td>
-                <td className="px-4 py-3">{a.nombre_persona}<span className="block text-xs text-gray-500">{a.correo}</span></td>
+                <td className="px-4 py-3">{a.envia_correo === false
+                  ? <span className="text-gray-500">Sin envío de correos</span>
+                  : <>{a.nombre_persona}<span className="block text-xs text-gray-500">{a.correo}</span></>}</td>
                 <td className="px-4 py-3">{a.es_local ? "Local" : "No local"}</td>
                 <td className="px-4 py-3">{a.maneja_oficinas ? `Sí (${(a.oficinas ?? []).length})` : "No"}</td>
                 <td className="px-4 py-3">{a.activo ? "Activa" : "Inactiva"}</td>

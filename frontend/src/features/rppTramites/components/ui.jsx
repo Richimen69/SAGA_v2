@@ -102,16 +102,16 @@ export function EnlaceArchivo({ url, label }) {
 const DOCS = [
   { campo: "documento", label: "Documento", Icon: FileText, color: "text-gray-700" },
   { campo: "certificado", label: "Certificado", Icon: FileCheck, color: "text-emerald-600" },
-  { campo: "factura_pdf", label: "Factura PDF", Icon: Receipt, color: "text-red-600", soloNoLocal: true },
-  { campo: "factura_xml", label: "Factura XML", Icon: FileCode, color: "text-violet-600", soloNoLocal: true },
-  { campo: "comprobante_pago", label: "Comprobante de pago", Icon: Banknote, color: "text-blue-600", soloNoLocal: true },
+  { campo: "factura_pdf", label: "Factura PDF", Icon: Receipt, color: "text-red-600", facturaOpcional: true },
+  { campo: "factura_xml", label: "Factura XML", Icon: FileCode, color: "text-violet-600", facturaOpcional: true },
+  { campo: "comprobante_pago", label: "Comprobante de pago", Icon: Banknote, color: "text-blue-600" },
 ];
 
 /** Iconos de los documentos del trámite: de color y con enlace si existen, en gris tenue si faltan. */
 export function IconosDocumentos({ tramite }) {
   return (
     <div className="flex items-center gap-1.5">
-      {DOCS.filter((d) => !(d.soloNoLocal && tramite.es_local)).map(({ campo, label, Icon, color }) => {
+      {DOCS.filter((d) => !(d.facturaOpcional && tramite.es_local && !tramite[d.campo])).map(({ campo, label, Icon, color }) => {
         const url = tramite[campo];
         return url ? (
           <a key={campo} href={url} target="_blank" rel="noreferrer" title={label} aria-label={label}
@@ -125,5 +125,24 @@ export function IconosDocumentos({ tramite }) {
         );
       })}
     </div>
+  );
+}
+
+/** Desglose fiscal (fórmula del Excel de honorarios). Acepta el de un trámite o el `desglose` de un lote. */
+export function Desglose({ d, titulo = "Bruto y neto" }) {
+  if (!d) return null;
+  const subtotal = d.subtotal ?? d.total;
+  const fila = (label, valor, extra = "") => (
+    <div className={`flex justify-between ${extra}`}><dt>{label}</dt><dd className="tabular-nums">{valor}</dd></div>
+  );
+  return (
+    <dl className="space-y-1 text-sm text-gray-800" aria-label={titulo}>
+      {fila("Subtotal (bruto)", money(subtotal), "font-semibold")}
+      {fila("+ IVA", money(d.iva))}
+      {fila("Total de la factura", money(d.total_factura))}
+      {fila("− Retención ISR", money(d.retencion_isr), "text-gray-600")}
+      {fila("− Retención IVA", money(d.retencion_iva), "text-gray-600")}
+      {fila("Neto a depositar", money(d.neto), "border-t border-gray-300 pt-1 text-base font-bold text-[#003f4f]")}
+    </dl>
   );
 }

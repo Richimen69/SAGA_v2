@@ -17,4 +17,7 @@ router.register(r'costos-municipio', views.CostoMunicipioRPPViewSet, basename='c
 router.register(r'lotes', views.LoteRPPViewSet, basename='lote')
 router.register(r'tramites', views.TramiteRPPViewSet, basename='tramite')
 
-urlpatterns = [path('', include(router.urls))]
+urlpatterns = [
+    path('parametros-fiscales/', views.ParametrosFiscalesRPPView.as_view(), name='parametros-fiscales'),
+    path('', include(router.urls)),
+]
