@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import AfianzadorasRpp from "../components/AfianzadorasRpp";
+import ConfiguracionCorreoRpp from "../components/ConfiguracionCorreoRpp";
 import EstadosRpp from "../components/EstadosRpp";
 import ParametrosFiscalesRpp from "../components/ParametrosFiscalesRpp";
 import TiposTramiteRpp from "../components/TiposTramiteRpp";
@@ -12,6 +13,7 @@ const TABS = [
   { id: "estados", label: "Estados y municipios" },
   { id: "tramites", label: "Trámites, tiempos y costos" },
   { id: "fiscal", label: "Parámetros fiscales" },
+  { id: "correo", label: "Correo" },
 ];
 
 export default function RppCatalogos() {
@@ -34,6 +36,7 @@ export default function RppCatalogos() {
       {tab === "estados" && <EstadosRpp />}
       {tab === "tramites" && <TiposTramiteRpp />}
       {tab === "fiscal" && <ParametrosFiscalesRpp />}
+      {tab === "correo" && <ConfiguracionCorreoRpp />}
     </main>
   );
 }

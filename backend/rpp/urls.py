@@ -19,5 +19,6 @@ router.register(r'tramites', views.TramiteRPPViewSet, basename='tramite')
 
 urlpatterns = [
     path('parametros-fiscales/', views.ParametrosFiscalesRPPView.as_view(), name='parametros-fiscales'),
+    path('configuracion-correo/', views.ConfiguracionCorreoRPPView.as_view(), name='configuracion-correo'),
     path('', include(router.urls)),
 ]

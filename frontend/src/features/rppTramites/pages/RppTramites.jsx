@@ -107,7 +107,7 @@ export default function RppTramites() {
   const afianzadoraDelLote = afianzadoras.find((a) => a.id === afianzadoraElegida);
 
   return (
-    <main className={`mx-auto max-w-8/10 px-4 py-6 ${elegidos.length ? "pb-28" : ""}`}>
+    <main className={`mx-auto max-w-7xl px-4 py-6 ${elegidos.length ? "pb-28" : ""}`}>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Trámites RPP</h1>
@@ -143,6 +143,7 @@ export default function RppTramites() {
                 {label}
               </span>
               <span className="mt-1 block text-2xl font-bold text-gray-900">{resumen?.[clave]?.count ?? "–"}</span>
+              <span className="text-xs text-gray-500">{money(resumen?.[clave]?.total)} bruto</span>
             </button>
           );
         })}
@@ -183,7 +184,7 @@ export default function RppTramites() {
                   checked={todasMarcadas} disabled={candidatas.length === 0} onChange={alternarTodas} />
               </th>
               <th className="px-4 py-3">Folio registral</th>
-              <th className="px-4 py-3">Propietario</th>
+              <th className="px-4 py-3">Cliente</th>
               <th className="px-4 py-3">Afianzadora</th>
               <th className="px-4 py-3">Trámite</th>
               <th className="px-4 py-3">Entrega</th>

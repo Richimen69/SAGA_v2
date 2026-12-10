@@ -9,7 +9,10 @@ import logging
 import re
 
 from django.conf import settings
-from django.core.mail import EmailMessage
+from django.core.mail import EmailMultiAlternatives
+from django.utils.html import escape, strip_tags
+
+from .models import ConfiguracionCorreoRPP
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +64,27 @@ def render(texto, ctx):
     return _VAR.sub(lambda m: str(ctx.get(m.group(1), '')), texto)
 
 
+def _nuevo_mensaje(asunto, cuerpo, destino):
+    """
+    Correo con remitente, Reply-To, BCC y firma HTML de «Configuración de correo». Siempre multipart:
+    texto plano + HTML (el cuerpo de la plantilla con saltos de línea y, debajo, la firma).
+    """
+    cfg = ConfiguracionCorreoRPP.actual()
+    remitente = cfg.remitente_correo or settings.DEFAULT_FROM_EMAIL
+    if cfg.remitente_correo and cfg.remitente_nombre:
+        remitente = f'{cfg.remitente_nombre.replace(chr(34), "")} <{cfg.remitente_correo}>'
+    firma = cfg.firma_html.strip()
+    texto = cuerpo + (f'\n\n{strip_tags(firma).strip()}' if firma else '')
+    html = ('<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222">'
+            + escape(cuerpo).replace('\n', '<br>\n') + '</div>'
+            + (f'<br><div>{firma}</div>' if firma else ''))
+    msg = EmailMultiAlternatives(
+        subject=asunto, body=texto, from_email=remitente, to=[destino],
+        reply_to=[cfg.reply_to] if cfg.reply_to else None, bcc=[cfg.bcc] if cfg.bcc else None)
+    msg.attach_alternative(html, 'text/html')
+    return msg
+
+
 def _leer(f):
     f.open('rb')
     try:
@@ -101,8 +125,7 @@ def enviar_lote(lote):
     ctx = variables(lote)
     asunto = render(a.plantilla_asunto or PLANTILLA_ASUNTO, ctx).replace('\n', ' ').strip()
     cuerpo = render(a.plantilla_correo or PLANTILLA_CUERPO, ctx)
-    msg = EmailMessage(subject=asunto, body=cuerpo,
-                       from_email=settings.DEFAULT_FROM_EMAIL, to=[a.correo])
+    msg = _nuevo_mensaje(asunto, cuerpo, a.correo)
     try:
         for nombre, contenido in _adjuntos(lote):
             msg.attach(nombre, contenido)
@@ -122,11 +145,11 @@ def enviar_factura(lote):
     """
     destino = lote.correo_factura
     ctx = variables(lote)
-    msg = EmailMessage(
-        subject=f'Factura y certificados RPP · {ctx["cantidad"]} trámite(s) · Folio(s) {ctx["folio_registral"]}',
-        body=(f'Hola,\n\nAdjuntamos la factura y los certificados de los siguientes trámites:\n\n'
-              f'{ctx["detalle"]}\n\nSaludos.'),
-        from_email=settings.DEFAULT_FROM_EMAIL, to=[destino])
+    msg = _nuevo_mensaje(
+        f'Factura y certificados RPP · {ctx["cantidad"]} trámite(s) · Folio(s) {ctx["folio_registral"]}',
+        (f'Hola,\n\nAdjuntamos la factura y los certificados de los siguientes trámites:\n\n'
+         f'{ctx["detalle"]}\n\nSaludos.'),
+        destino)
     try:
         for nombre, contenido in _adjuntos(lote, con_factura=True):
             msg.attach(nombre, contenido)

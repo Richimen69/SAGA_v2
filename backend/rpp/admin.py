@@ -1,7 +1,7 @@
 from django.contrib import admin
 from simple_history.admin import SimpleHistoryAdmin
 
-from .models import (ParametrosFiscalesRPP, AfianzadoraRPP, CostoMunicipioRPP, EstadoRPP, MunicipioRPP, OficinaRPP,
+from .models import (ConfiguracionCorreoRPP, ParametrosFiscalesRPP, AfianzadoraRPP, CostoMunicipioRPP, EstadoRPP, MunicipioRPP, OficinaRPP,
                      LoteRPP, TiempoEntregaRPP, TipoTramiteRPP, TramiteRPP)
 
 
@@ -69,3 +69,8 @@ class LoteRPPAdmin(SimpleHistoryAdmin):
 @admin.register(ParametrosFiscalesRPP)
 class ParametrosFiscalesRPPAdmin(SimpleHistoryAdmin):
     list_display = ['__str__', 'tasa_iva', 'retencion_isr', 'retencion_iva']
+
+
+@admin.register(ConfiguracionCorreoRPP)
+class ConfiguracionCorreoRPPAdmin(SimpleHistoryAdmin):
+    list_display = ['__str__', 'remitente_nombre', 'remitente_correo', 'reply_to']

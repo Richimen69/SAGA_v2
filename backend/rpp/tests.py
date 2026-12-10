@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 import shutil
@@ -310,6 +311,61 @@ class ParametrosFiscales(Base):
         d = self.client.get(reverse('rpp:tramite-cotizar'), {
             'tipo_tramite': self.tipo.id, 'tiempo_entrega': self.urgente.id, 'municipio': self.zapopan.id}).json()
         self.assertEqual(d['retencion_isr'], '42.50')
+
+
+class ConfiguracionCorreo(Base):
+    def _cfg(self, **datos):
+        self.client.force_authenticate(self.staff)
+        r = self.client.put(reverse('rpp:configuracion-correo'), datos, format='json')
+        self.client.force_authenticate(self.user)
+        return r
+
+    def test_por_defecto_sale_html_con_el_remitente_de_settings(self):
+        self.enviar([self.crear()])
+        m = mail.outbox[0]
+        self.assertEqual(m.from_email, settings.DEFAULT_FROM_EMAIL)
+        self.assertEqual(m.reply_to, [])
+        html = m.alternatives[0]
+        self.assertEqual(html[1], 'text/html')
+        self.assertIn('Estimado Beto', html[0])
+
+    def test_remitente_reply_to_bcc_y_firma(self):
+        r = self._cfg(remitente_nombre='Fianzas BC', remitente_correo='notificaciones@bc.com',
+                      reply_to='fianzas@bc.com', bcc='archivo@bc.com',
+                      firma_html='<p><b>Equipo de Fianzas</b><br><img src="https://bc.com/logo.png"></p>')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.enviar([self.crear()])
+        m = mail.outbox[0]
+        self.assertEqual(m.from_email, 'Fianzas BC <notificaciones@bc.com>')
+        self.assertEqual((m.reply_to, m.bcc), (['fianzas@bc.com'], ['archivo@bc.com']))
+        html = m.alternatives[0][0]
+        self.assertIn('<b>Equipo de Fianzas</b>', html)
+        self.assertIn('https://bc.com/logo.png', html)
+        self.assertTrue(html.index('Estimado Beto') < html.index('Equipo de Fianzas'))   # firma al final
+        self.assertTrue(m.body.rstrip().endswith('Equipo de Fianzas'))              # texto plano sin etiquetas
+        self.assertNotIn('<b>', m.body)
+
+    def test_el_cuerpo_se_escapa_en_html(self):
+        a = self.foranea
+        a.plantilla_correo = 'Hola <script>alert(1)</script> {{nombre_persona}}'
+        a.save()
+        self.enviar([self.crear()])
+        self.assertNotIn('<script>', mail.outbox[0].alternatives[0][0])
+
+    def test_el_correo_de_factura_local_tambien_lleva_firma_y_remitente(self):
+        self._cfg(remitente_correo='n@bc.com', firma_html='<i>Firma</i>')
+        self.enviar([self.crear(afianzadora=self.local.id, oficina=None)], correo_factura='x@y.com')
+        fact = mail.outbox[1]
+        self.assertEqual((fact.from_email, fact.to), ('n@bc.com', ['x@y.com']))
+        self.assertIn('<i>Firma</i>', fact.alternatives[0][0])
+
+    def test_solo_staff_cambia_y_valida(self):
+        url = reverse('rpp:configuracion-correo')
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.put(url, {'bcc': 'a@b.com'}, format='json').status_code, 403)
+        self.assertEqual(self._cfg(firma_html='<script>x</script>').status_code, 400)
+        self.assertEqual(self._cfg(firma_html='<img src=x onerror=alert(1)>').status_code, 400)
+        self.assertEqual(self._cfg(reply_to='no-es-correo').status_code, 400)
 
 
 class Fiscal(Base):

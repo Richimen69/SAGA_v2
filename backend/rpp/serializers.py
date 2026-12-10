@@ -1,7 +1,7 @@
 # rpp/serializers.py
 from rest_framework import serializers
 
-from .models import (ParametrosFiscalesRPP, AfianzadoraRPP, CostoMunicipioRPP, EstadoRPP, MunicipioRPP, OficinaRPP,
+from .models import (ConfiguracionCorreoRPP, ParametrosFiscalesRPP, AfianzadoraRPP, CostoMunicipioRPP, EstadoRPP, MunicipioRPP, OficinaRPP,
                      LoteRPP, TiempoEntregaRPP, TipoTramiteRPP, TramiteRPP)
 from .precios import calcular_precio, desglose_fiscal
 
@@ -231,3 +231,17 @@ class ParametrosFiscalesRPPSerializer(serializers.ModelSerializer):
             if v is not None and not (0 <= v <= tope):
                 raise serializers.ValidationError({campo: 'Debe estar entre 0 y 1 (por ejemplo 0.16 = 16 %).'})
         return attrs
+
+
+class ConfiguracionCorreoRPPSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ConfiguracionCorreoRPP
+        fields = ['remitente_nombre', 'remitente_correo', 'reply_to', 'bcc', 'firma_html']
+
+    def validate_firma_html(self, v):
+        bajo = v.lower()
+        if '<script' in bajo or '<iframe' in bajo or 'javascript:' in bajo or ' onerror=' in bajo or ' onload=' in bajo:
+            raise serializers.ValidationError('La firma no puede incluir scripts, iframes ni eventos (onload, onerror…).')
+        if len(v) > 20000:
+            raise serializers.ValidationError('La firma es demasiado larga (máximo 20,000 caracteres).')
+        return v

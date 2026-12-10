@@ -53,6 +53,10 @@ export const cancelarLoteRpp = (id) => fetchApi(`${BASE}/lotes/${id}/cancelar/`,
 export const getParametrosFiscalesRpp = () => fetchApi(`${BASE}/parametros-fiscales/`);
 export const saveParametrosFiscalesRpp = (data) => fetchApi(`${BASE}/parametros-fiscales/`, json("PUT", data));
 
+// Remitente, Reply-To, BCC y firma HTML de todos los correos del RPP
+export const getConfiguracionCorreoRpp = () => fetchApi(`${BASE}/configuracion-correo/`);
+export const saveConfiguracionCorreoRpp = (data) => fetchApi(`${BASE}/configuracion-correo/`, json("PUT", data));
+
 export const getAfianzadorasRpp = () => fetchApi(`${BASE}/afianzadoras/`);
 export const saveAfianzadoraRpp = (data, id) =>
   fetchApi(id ? `${BASE}/afianzadoras/${id}/` : `${BASE}/afianzadoras/`, json(id ? "PUT" : "POST", data));

@@ -34,6 +34,30 @@ class ParametrosFiscalesRPP(models.Model):
         return 'Parámetros fiscales RPP'
 
 
+class ConfiguracionCorreoRPP(models.Model):
+    """Remitente y firma de TODOS los correos del RPP (un solo registro, editable por staff)."""
+    remitente_nombre = models.CharField(max_length=120, blank=True, default='')
+    remitente_correo = models.EmailField(
+        blank=True, default='',
+        help_text='Debe ser de un dominio verificado en Resend. Vacío = DEFAULT_FROM_EMAIL.')
+    reply_to = models.EmailField(blank=True, default='', help_text='A dónde llegan las respuestas.')
+    bcc = models.EmailField(blank=True, default='', help_text='Copia oculta opcional de cada envío.')
+    firma_html = models.TextField(blank=True, default='', help_text='Se agrega al final de cada correo.')
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = 'Configuración de correo RPP'
+        verbose_name_plural = 'Configuración de correo RPP'
+
+    @classmethod
+    def actual(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return 'Configuración de correo RPP'
+
+
 class AfianzadoraRPP(models.Model):
     """Catálogo propio del RPP (independiente del catálogo legacy de afianzadoras)."""
     nombre = models.CharField(max_length=150, unique=True)

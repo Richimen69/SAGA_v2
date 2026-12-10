@@ -18,11 +18,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .correo import ErrorEnvioCorreo, enviar_factura, enviar_lote
-from .models import (ParametrosFiscalesRPP, AfianzadoraRPP, CostoMunicipioRPP, EstadoRPP, MunicipioRPP, OficinaRPP,
+from .models import (ConfiguracionCorreoRPP, ParametrosFiscalesRPP, AfianzadoraRPP, CostoMunicipioRPP, EstadoRPP, MunicipioRPP, OficinaRPP,
                      LoteRPP, TiempoEntregaRPP, TipoTramiteRPP, TramiteRPP)
 from .permissions import SoloAdminEscribe
 from .precios import calcular_precio, desglose_fiscal, tasas_actuales
-from .serializers import (ParametrosFiscalesRPPSerializer, AfianzadoraRPPSerializer, LoteRPPSerializer, CostoMunicipioRPPSerializer, EstadoRPPSerializer,
+from .serializers import (ConfiguracionCorreoRPPSerializer, ParametrosFiscalesRPPSerializer, AfianzadoraRPPSerializer, LoteRPPSerializer, CostoMunicipioRPPSerializer, EstadoRPPSerializer,
                           MunicipioRPPSerializer, OficinaRPPSerializer, TiempoEntregaRPPSerializer, TipoTramiteRPPSerializer,
                           TramiteRPPSerializer)
 from .validadores import validar_pdf, validar_pdf_o_imagen, validar_xml
@@ -416,6 +416,22 @@ class ParametrosFiscalesRPPView(APIView):
 
     def put(self, request):
         ser = ParametrosFiscalesRPPSerializer(ParametrosFiscalesRPP.actual(), data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(ser.data)
+
+    patch = put
+
+
+class ConfiguracionCorreoRPPView(APIView):
+    """GET (autenticados) / PUT-PATCH (solo staff): remitente, Reply-To, BCC y firma HTML de los correos."""
+    permission_classes = [SoloAdminEscribe]
+
+    def get(self, request):
+        return Response(ConfiguracionCorreoRPPSerializer(ConfiguracionCorreoRPP.actual()).data)
+
+    def put(self, request):
+        ser = ConfiguracionCorreoRPPSerializer(ConfiguracionCorreoRPP.actual(), data=request.data, partial=True)
         ser.is_valid(raise_exception=True)
         ser.save()
         return Response(ser.data)
