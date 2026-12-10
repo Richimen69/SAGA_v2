@@ -12,6 +12,7 @@ export const useAuthStore = create((set) => ({
     if (!token || !storedUser) {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
+      localStorage.removeItem("refresh_token");
       set({ user: null, loading: false });
       if (navigate) navigate("/login");
       return;
@@ -33,6 +34,7 @@ export const useAuthStore = create((set) => ({
   logout: (navigate) => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
+    localStorage.removeItem("refresh_token");
     set({ user: null, loading: false });
     if (navigate) navigate("/login");
   }

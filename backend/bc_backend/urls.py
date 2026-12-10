@@ -11,6 +11,7 @@ from rest_framework_simplejwt.views import TokenRefreshView  # Quitamos TokenObt
 from saga.views import CustomTokenObtainPairView
 from saga.mfa import MfaLoginView, MfaConfigurarView, MfaConfirmarView
 
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include('saga.saga_urls')),

@@ -63,6 +63,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
+    localStorage.removeItem("refresh_token");
     navigate("/login");
   };
 
