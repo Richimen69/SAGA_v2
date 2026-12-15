@@ -3,6 +3,7 @@ import { AlertCircle, AlertTriangle, CheckCircle2, Loader2, Save } from "lucide-
 import { dinero, porcentaje as formatoPorcentaje } from "../../utils/formatoReportes";
 
 const DIAS_PRONTO_PAGO = 10; // regla fija del backend
+const AGENTE_PROVEEDORES = "RBG-PP"; // agente que identifica al programa de proveedores (backend: SAGA_AGENTE_PROVEEDORES)
 
 const numeroEntrada =
   "w-24 rounded-md border border-slate-300 px-2 py-1 text-right text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50 disabled:text-slate-300";
@@ -17,6 +18,8 @@ const seleccionInicial = (parametro) =>
         pronto: Boolean(m.pronto_pago),
         pp: m.porcentaje_pronto_pago != null ? String(Number(m.porcentaje_pronto_pago)) : "",
         gasto: m.aplica_gasto_expedicion !== false, // sin dato = aplica
+        prov: m.descuento_programa_proveedores != null,
+        dp: m.descuento_programa_proveedores != null ? String(Number(m.descuento_programa_proveedores)) : "",
       },
     ])
   );
@@ -37,7 +40,7 @@ export default function ComisionRamoForm({ parametro, movimientos, gasto, guarda
     setSeleccion((actual) => {
       const copia = { ...actual };
       if (id in copia) delete copia[id];
-      else copia[id] = { comision: "", pronto: false, pp: "", gasto: true };
+      else copia[id] = { comision: "", pronto: false, pp: "", gasto: true, prov: false, dp: "" };
       return copia;
     });
 
@@ -45,13 +48,16 @@ export default function ComisionRamoForm({ parametro, movimientos, gasto, guarda
     const ids = Object.keys(seleccion);
     if (ids.length === 0) return "Selecciona al menos un movimiento.";
     for (const id of ids) {
-      const { comision, pronto, pp } = seleccion[id];
+      const { comision, pronto, pp, prov, dp } = seleccion[id];
       const nombre = movimientos.find((m) => String(m.id) === id)?.nombre ?? `movimiento ${id}`;
       if (comision === "" || !(Number(comision) >= 0 && Number(comision) <= 100)) {
         return `La comisión de "${nombre}" debe estar entre 0 y 100.`;
       }
       if (pronto && (pp === "" || !(Number(pp) >= 0 && Number(pp) <= 100))) {
         return `Indica el % de pronto pago de "${nombre}" (entre 0 y 100).`;
+      }
+      if (prov && (dp === "" || !(Number(dp) >= 0 && Number(dp) <= 100))) {
+        return `Indica el % de descuento de programa de proveedores de "${nombre}" (entre 0 y 100).`;
       }
     }
     return null;
@@ -71,6 +77,7 @@ export default function ComisionRamoForm({ parametro, movimientos, gasto, guarda
         aplica_gasto_expedicion: v.gasto,
         pronto_pago: v.pronto,
         porcentaje_pronto_pago: v.pronto ? String(v.pp) : null,
+        descuento_programa_proveedores: v.prov ? String(v.dp) : null,
       }))
     );
     if (resultado.ok) setGuardado(true);
@@ -85,6 +92,12 @@ export default function ComisionRamoForm({ parametro, movimientos, gasto, guarda
         El pronto pago es opcional y aplica solo si la fecha de pago está a {DIAS_PRONTO_PAGO} días o menos de la fecha de
         término. Desmarca <strong>Gasto de expedición</strong> en los movimientos que no lo cobran (por ejemplo, una
         cancelación).
+      </p>
+      <p className="mt-2 text-xs text-slate-500">
+        <strong>Programa de proveedores</strong> (agente {AGENTE_PROVEEDORES}): marca la casilla e indica el % que se le{" "}
+        <strong>resta a la comisión</strong>. Ejemplo: prima 2,600 con 35% de comisión son 910; con un descuento de 70% quedan
+        273. Solo afecta a la comisión, no al gasto de expedición ni al pronto pago. Si no la marcas, esos trámites no
+        entran al reporte.
       </p>
 
       {gasto ? (
@@ -103,13 +116,14 @@ export default function ComisionRamoForm({ parametro, movimientos, gasto, guarda
       )}
 
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[640px] text-left text-sm">
+        <table className="w-full min-w-[820px] text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-xs text-slate-500">
               <th className="py-2 pr-3 font-medium">Movimiento</th>
               <th className="px-3 py-2 font-medium">% Comisión</th>
               <th className="px-3 py-2 font-medium">Pronto pago</th>
               <th className="px-3 py-2 font-medium">Gasto de expedición</th>
+              <th className="px-3 py-2 font-medium">Programa de proveedores</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -187,6 +201,31 @@ export default function ComisionRamoForm({ parametro, movimientos, gasto, guarda
                         )}
                       </label>
                     )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        disabled={!marcado}
+                        checked={marcado && fila.prov}
+                        onChange={(e) => cambiar(id, { prov: e.target.checked, dp: e.target.checked ? fila.dp : "" })}
+                        aria-label={`Descuento de programa de proveedores en ${mov.nombre}`}
+                        className="h-4 w-4 rounded border-slate-300"
+                      />
+                      <span className="text-slate-500">−</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        disabled={!marcado || !fila.prov}
+                        value={marcado && fila.prov ? fila.dp : ""}
+                        onChange={(e) => cambiar(id, { dp: e.target.value })}
+                        aria-label={`Porcentaje de descuento de programa de proveedores en ${mov.nombre}`}
+                        className={numeroEntrada}
+                      />
+                      <span className="text-slate-500">%</span>
+                    </div>
                   </td>
                 </tr>
               );

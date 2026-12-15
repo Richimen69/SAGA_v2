@@ -462,6 +462,13 @@ class ComisionMovimiento(models.Model):
         validators=[MinValueValidator(Decimal('0')), MaxValueValidator(Decimal('100'))],
         verbose_name='% de comisión por pronto pago'
     )
+    # Trámites del programa de proveedores (agente RBG-PP): % que se le RESTA a la comisión ya calculada.
+    # Ej.: comisión 35% y descuento 70% -> sobre 2,600: 910 - 70% = 273. Vacío = esos trámites no entran al reporte.
+    descuento_programa_proveedores = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal('0')), MaxValueValidator(Decimal('100'))],
+        verbose_name='% que se descuenta de la comisión en programa de proveedores'
+    )
  
     class Meta:
         db_table = 'comisiones_movimiento'

@@ -5,7 +5,7 @@ from .tramite_views import TramiteCompletoViewSet
 from .metas_views import MetaConversionViewSet
 from .dashboard_fianzas import DashboardFianzasView, DetalleCobranzaView
 from .views import AceptacionCompromisoPublicaView 
-from .comisiones_views import ComisionRamoViewSet, GastoExpedicionViewSet, ReporteComisionesView
+from .comisiones_views import ComisionRamoViewSet, ComparativaComisionesView, GastoExpedicionViewSet, ReporteComisionesView
 from .reporte_compromisos import ReporteCompromisosView
 
 
@@ -35,6 +35,7 @@ urlpatterns = [
     path('dashboard-fianzas/cobranza/', DetalleCobranzaView.as_view(), name='dashboard-cobranza-detalle'),
     path('dashboard-fianzas/', DashboardFianzasView.as_view(), name='dashboard-fianzas'),
     path('reportes/comisiones/', ReporteComisionesView.as_view(), name='reporte-comisiones'),
+    path('reportes/comisiones/comparar/', ComparativaComisionesView.as_view(), name='reporte-comisiones-comparar'),
     path('reportes/compromisos/', ReporteCompromisosView.as_view(), name='reporte-compromisos'),
 ]
 """

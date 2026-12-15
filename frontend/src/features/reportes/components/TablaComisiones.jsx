@@ -59,6 +59,12 @@ export default function TablaComisiones({ reporte }) {
                   <td className={celdaNumero}>
                     {dinero(f.comision)}
                     <span className="block text-[11px] text-slate-400">{porcentaje(f.porcentaje_comision)}</span>
+                    {f.tramites_proveedores > 0 && (
+                      <span className="block text-[11px] text-amber-700">
+                        {numero(f.tramites_proveedores)} de prog. proveedores · −{dinero(f.descuento_proveedores)}
+                        {f.descuento_programa_proveedores != null && ` (−${porcentaje(f.descuento_programa_proveedores)})`}
+                      </span>
+                    )}
                   </td>
                   <td className={celdaNumero}>
                     {f.aplica_gasto_expedicion === false ? (

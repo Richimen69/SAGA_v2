@@ -35,3 +35,14 @@ export const fetchReporteComisiones = ({ desde, hasta, afianzadoraId, detalle = 
   if (detalle) params.append("detalle", "1");
   return fetchApi(`reportes/comisiones/?${params.toString()}`);
 };
+
+// Compara el reporte del periodo con los estados de cuenta (.xlsx) que manda la afianzadora, por número de fianza.
+// archivos: File[]  ·  usa el mismo periodo y afianzadora con los que se generó el reporte
+export const compararReporteComisiones = ({ desde, hasta, afianzadoraId, archivos }) => {
+  const cuerpo = new FormData();
+  cuerpo.append("fecha_inicio", desde);
+  cuerpo.append("fecha_fin", hasta);
+  if (afianzadoraId) cuerpo.append("afianzadora_id", String(afianzadoraId));
+  archivos.forEach((archivo) => cuerpo.append("archivos", archivo));
+  return fetchApi("reportes/comisiones/comparar/", { method: "POST", body: cuerpo });
+};

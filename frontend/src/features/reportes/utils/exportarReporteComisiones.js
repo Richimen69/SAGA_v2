@@ -9,19 +9,19 @@ const linea = { style: "thin", color: { rgb: "94A3B8" } };
 const ESTILOS = {
   titulo: {
     font: { bold: true, sz: 14, color: { rgb: "FFFFFF" } },
-    fill: { patternType: "solid", fgColor: { rgb: "1E3A8A" } },
+    fill: { patternType: "solid", fgColor: { rgb: "076163" } },
     alignment: { vertical: "center" },
   },
   subtitulo: { font: { italic: true, color: { rgb: "475569" } } },
   encabezado: {
     font: { bold: true },
-    fill: { patternType: "solid", fgColor: { rgb: "DBEAFE" } },
+    fill: { patternType: "solid", fgColor: { rgb: "D5E9E9" } },
     border: { bottom: linea },
     alignment: { horizontal: "center", vertical: "center", wrapText: true },
   },
   total: {
     font: { bold: true, color: { rgb: "FFFFFF" } },
-    fill: { patternType: "solid", fgColor: { rgb: "0F766E" } },
+    fill: { patternType: "solid", fgColor: { rgb: "076163" } },
   },
   nota: { font: { color: { rgb: "92400E" } }, fill: { patternType: "solid", fgColor: { rgb: "FEF3C7" } } },
 };
@@ -63,6 +63,7 @@ export const construirHojaComisiones = (reporte, nombreAfianzadora) => {
     { t: "Prima total", v: (f) => f.prima_total, suma: "prima_total", moneda: true },
     { t: "% Comisión", v: (f) => f.porcentaje_comision, formato: FORMATO_PORCENTAJE },
     { t: "Comisión", v: (f) => f.comision, suma: "comision", moneda: true },
+    { t: "Desc. prog. proveedores", v: (f) => f.descuento_proveedores, suma: "descuento_proveedores", moneda: true },
     { t: "Gastos de expedición", v: (f) => f.gasto_expedicion, suma: "gasto_expedicion", moneda: true },
     { t: "Comisión pronto pago", v: (f) => f.comision_pronto_pago, suma: "comision_pronto_pago", moneda: true },
     { t: "Comisión total", v: (f) => f.comision_total, suma: "comision_total", moneda: true },
@@ -165,6 +166,7 @@ export const construirHojaDetalle = (reporte, nombreAfianzadora) => {
   const columnas = [
     ...(conAfianzadora ? [{ titulo: "Afianzadora", ...texto((d) => d.afianzadora_nombre) }] : []),
     { titulo: "Folio", ...texto((d) => d.folio) },
+    { titulo: "No. de fianza", ...texto((d) => d.numero_fianza) },
     { titulo: "Fecha término", ...texto((d) => fechaDMA(d.fecha_termino)) },
     { titulo: "Fecha pago", ...texto((d) => fechaDMA(d.fecha_pago)) },
     { titulo: "Cliente", ...texto((d) => d.cliente_nombre) },
@@ -174,6 +176,8 @@ export const construirHojaDetalle = (reporte, nombreAfianzadora) => {
     { titulo: "Prima Total", ...dinero((d) => d.prima_total, "prima") },
     { titulo: "% Comisión", porcentaje: true, get: (d) => d.porcentaje_comision },
     { titulo: "Comisión", ...dinero((d) => d.comision, "comision") },
+    { titulo: "Prog. proveedores", ...texto((d) => (d.programa_proveedores ? `−${d.porcentaje_descuento_proveedores}%` : "")) },
+    { titulo: "Desc. Prog. Prov.", ...dinero((d) => d.descuento_proveedores, "desc") },
     { titulo: "Gtos. Exp.", ...dinero((d) => d.gasto_expedicion, "gasto") },
     { titulo: "Comisión P.P.", ...dinero((d) => d.comision_pronto_pago, "pp") },
     { titulo: "Tipo Bono", ...texto((d) => (d.pronto_pago ? "Pronto pago" : "")) },
@@ -240,7 +244,7 @@ export const construirHojaDetalle = (reporte, nombreAfianzadora) => {
   columnas.forEach((col, c) => {
     if (!col.suma) return;
     const l = XLSX.utils.encode_col(c);
-    const clave = { prima: "prima_total", comision: "comision", gasto: "gasto_expedicion", pp: "comision_pronto_pago", total: "comision_total" }[col.suma];
+    const clave = { prima: "prima_total", comision: "comision", desc: "descuento_proveedores", gasto: "gasto_expedicion", pp: "comision_pronto_pago", total: "comision_total" }[col.suma];
     poner(r, c, {
       t: "n",
       f: `SUM(${l}${primera + 1}:${l}${ultimaFila + 1})`,

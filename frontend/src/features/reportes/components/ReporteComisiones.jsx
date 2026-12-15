@@ -1,6 +1,7 @@
 import { AlertCircle, FileSpreadsheet, Info, Loader2, Play } from "lucide-react";
 import useReporteComisiones from "../hooks/useReporteComisiones";
 import { fechaDMA } from "../utils/formatoReportes";
+import ComparativaComisiones from "./ComparativaComisiones";
 import TablaComisiones from "./TablaComisiones";
 
 const campo =
@@ -10,6 +11,7 @@ export default function ReporteComisiones() {
   const {
     afianzadoras, afianzadoraId, setAfianzadoraId, desde, setDesde, hasta, setHasta,
     reporte, loading, exportando, error, aviso, generar, exportar,
+    comparativa, comparando, errorComparativa, comparar, exportarComparativa,
   } = useReporteComisiones();
 
   return (
@@ -85,7 +87,7 @@ export default function ReporteComisiones() {
                 {reporte.nombreAfianzadora || "Todas las afianzadoras"}
               </h2>
               <p className="text-xs text-slate-500">
-                Trámites con fecha de término del {fechaDMA(reporte.desde)} al {fechaDMA(reporte.hasta)}
+                Trámites con fecha de pago del {fechaDMA(reporte.desde)} al {fechaDMA(reporte.hasta)}
               </p>
             </div>
             <button
@@ -100,6 +102,14 @@ export default function ReporteComisiones() {
             </button>
           </div>
           <TablaComisiones reporte={reporte} />
+          <ComparativaComisiones
+            reporte={reporte}
+            comparativa={comparativa}
+            comparando={comparando}
+            error={errorComparativa}
+            onComparar={comparar}
+            onExportar={exportarComparativa}
+          />
         </div>
       )}
     </div>

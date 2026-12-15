@@ -16,6 +16,7 @@ from .models import (
 )
 
 LIBERTY, ASERTA = 1, 2
+SIN_PAGO = object()   # el reporte filtra por fecha_pago: por omisión el trámite se pagó el mismo día que terminó
 PATCH_LEGACY = 'saga.comisiones_serializers.get_afianzadora_by_id'
 PATCH_LISTA = 'saga.comisiones_views.get_afianzadoras'
 
@@ -46,8 +47,10 @@ class ComisionesTests(APITestCase):
         cls.n = 0
 
     # ---------- helpers ----------
-    def tramite(self, prima, termino, pago=None, mov=None, tipo=None, afi=LIBERTY, **extra):
+    def tramite(self, prima, termino, pago=SIN_PAGO, mov=None, tipo=None, afi=LIBERTY, **extra):
         type(self).n += 1
+        if pago is SIN_PAGO:
+            pago = termino
         datos = dict(
             folio=f'TC-{self.n:04d}', fecha=termino, fecha_termino=termino, fecha_pago=pago,
             afianzadora_id=afi, afianzadora_nombre='LIBERTY' if afi == LIBERTY else 'ASERTA',
@@ -70,9 +73,11 @@ class ComisionesTests(APITestCase):
         for item in movs:
             mov, pct, pp = item[:3]
             aplica = item[3] if len(item) > 3 else True
+            desc = item[4] if len(item) > 4 else None
             ComisionMovimiento.objects.create(
                 comision_ramo=cr, movimiento=mov, porcentaje_comision=Decimal(str(pct)),
                 aplica_gasto_expedicion=aplica,
+                descuento_programa_proveedores=None if desc is None else Decimal(str(desc)),
                 pronto_pago=pp is not None, porcentaje_pronto_pago=None if pp is None else Decimal(str(pp)))
         return cr
 
@@ -110,10 +115,10 @@ class ComisionesTests(APITestCase):
         termino = date(2026, 3, 10)
         self.tramite(1000, termino, pago=termino + timedelta(days=10))      # 10 días: aplica
         self.tramite(1000, termino, pago=termino + timedelta(days=11))      # 11 días: no
-        self.tramite(1000, termino, pago=None)                              # sin fecha de pago: no
+        self.tramite(1000, termino, pago=None)                              # sin fecha de pago: no entra al reporte
         self.tramite(1000, termino, pago=termino - timedelta(days=3))       # pagó antes de terminar: aplica
         f = self.reporte()['filas'][0]
-        self.assertEqual(f['tramites'], 4)
+        self.assertEqual(f['tramites'], 3)
         self.assertEqual(f['tramites_pronto_pago'], 2)
         self.assertEqual(f['comision_pronto_pago'], Decimal('200.00'))      # 2,000 × 10%
 
@@ -266,17 +271,18 @@ class ComisionesTests(APITestCase):
     def test_el_detalle_lista_los_tramites_uno_por_uno(self):
         self.gasto(monto=2750, pct=50)
         self.comision(self.admin, [(self.exp, 35, 2), (self.cancel, 5, None, False)])
-        t1 = self.tramite(26880, date(2026, 3, 10), pago=date(2026, 3, 15), cliente_nombre='CLIENTE UNO')
+        t1 = self.tramite(26880, date(2026, 3, 10), pago=date(2026, 3, 15), cliente_nombre='CLIENTE UNO', numero_fianza='3661-05549-5')
         t2 = self.tramite(2400, date(2026, 3, 12), pago=date(2026, 4, 30))              # pagó tarde: sin pronto pago
         t3 = self.tramite(2640, date(2026, 3, 5), mov=self.cancel)
 
         detalle = self.reporte(detalle=True)['detalle']
-        self.assertEqual([d['folio'] for d in detalle], [t3.folio, t1.folio, t2.folio])   # por fecha de término
+        self.assertEqual([d['folio'] for d in detalle], [t3.folio, t1.folio, t2.folio])   # por fecha de pago
 
         d3, d1, d2 = detalle
         self.assertEqual((d1['cliente_nombre'], d1['ramo_nombre'], d1['tipo_fianza_nombre'], d1['movimiento_nombre']),
                          ('CLIENTE UNO', 'TEST Administrativas', 'TEST Obra', 'TEST EXPEDICIÓN'))
         self.assertEqual((d1['fecha_termino'], d1['fecha_pago']), ('2026-03-10', '2026-03-15'))
+        self.assertEqual((d1['numero_fianza'], d3['numero_fianza']), ('3661-05549-5', ''))
         self.assertEqual((d1['prima_total'], d1['comision'], d1['gasto_expedicion'], d1['comision_pronto_pago'], d1['comision_total']),
                          (Decimal('26880.00'), Decimal('9408.00'), Decimal('1375.00'), Decimal('537.60'), Decimal('11320.60')))
         self.assertTrue(d1['pronto_pago'])
@@ -511,3 +517,76 @@ class ComisionesTests(APITestCase):
         con = self.client.get(url + '?fecha_inicio=2026-03-01&fecha_fin=2026-03-31&detalle=1')
         self.assertEqual(len(con.data['detalle']), 1)
         self.assertEqual((con.data['detalle'][0]['comision_total'], con.data['detalle'][0]['pronto_pago']), (11320.6, True))
+
+    # ======================= PROGRAMA DE PROVEEDORES (agente RBG-PP) =======================
+    @override_settings(SAGA_AGENTES_EXCLUIDOS=['RBG-PP'])
+    def test_programa_de_proveedores_resta_un_porcentaje_de_la_comision(self):
+        """2,600 × 35% = 910; − 70% = 273"""
+        self.comision(self.admin, [(self.exp, 35, None, False, 70)])
+        self.tramite(2600, date(2026, 3, 1), agente_nombre='RBG-PP')
+        f = self.reporte()['filas'][0]
+        self.assertEqual(f['comision'], Decimal('273.00'))
+        self.assertEqual(f['descuento_proveedores'], Decimal('637.00'))
+        self.assertEqual((f['tramites'], f['tramites_proveedores']), (1, 1))
+        self.assertEqual(f['comision_total'], Decimal('273.00'))
+        self.assertEqual(self.reporte()['totales']['descuento_proveedores'], Decimal('637.00'))
+
+    @override_settings(SAGA_AGENTES_EXCLUIDOS=['RBG-PP'])
+    def test_sin_descuento_parametrizado_los_de_proveedores_siguen_fuera(self):
+        self.comision(self.admin, [(self.exp, 35, None)])
+        self.tramite(2600, date(2026, 3, 1), agente_nombre='RBG-PP')
+        self.tramite(1000, date(2026, 3, 2), agente_nombre='RBG')
+        f = self.reporte()['filas'][0]
+        self.assertEqual((f['tramites'], f['tramites_proveedores'], f['prima_total']), (1, 0, Decimal('1000.00')))
+
+    @override_settings(SAGA_AGENTES_EXCLUIDOS=['RBG-PP'])
+    def test_el_descuento_solo_toca_los_tramites_de_proveedores(self):
+        self.comision(self.admin, [(self.exp, 35, None, False, 70)])
+        self.tramite(1000, date(2026, 3, 1), agente_nombre='RBG')            # normal: 350
+        self.tramite(2600, date(2026, 3, 2), agente_nombre='RBG-PP')         # proveedores: 273
+        self.tramite(1000, date(2026, 3, 3), agente_nombre='rbg-pp ')        # mayúsculas y espacios: 105
+        f = self.reporte()['filas'][0]
+        self.assertEqual((f['tramites'], f['tramites_proveedores']), (3, 2))
+        self.assertEqual(f['comision'], Decimal('728.00'))                  # 350 + 273 + 105
+        self.assertEqual(f['descuento_proveedores'], Decimal('637.00') + Decimal('245.00'))
+
+    def test_el_descuento_no_afecta_gasto_de_expedicion_ni_pronto_pago(self):
+        self.gasto(monto=2500, pct=50)
+        self.comision(self.admin, [(self.exp, 35, 2, True, 70)])
+        self.tramite(2600, date(2026, 3, 10), pago=date(2026, 3, 12), agente_nombre='RBG-PP')
+        f = self.reporte()['filas'][0]
+        self.assertEqual(f['comision'], Decimal('273.00'))
+        self.assertEqual(f['gasto_expedicion'], Decimal('1250.00'))
+        self.assertEqual(f['comision_pronto_pago'], Decimal('52.00'))        # 2,600 × 2%
+        self.assertEqual(f['comision_total'], Decimal('1575.00'))
+
+    def test_descuento_de_cero_y_de_cien(self):
+        self.comision(self.admin, [(self.exp, 35, None, False, 0), (self.renov, 35, None, False, 100)])
+        self.tramite(1000, date(2026, 3, 1), agente_nombre='RBG-PP')
+        self.tramite(1000, date(2026, 3, 1), agente_nombre='RBG-PP', mov=self.renov)
+        filas = {f['movimiento_nombre']: f for f in self.reporte()['filas']}
+        self.assertEqual(filas['TEST EXPEDICIÓN']['comision'], Decimal('350.00'))   # 0%: entra completo
+        self.assertEqual(filas['TEST RENOVACIÓN']['comision'], Decimal('0.00'))     # 100%: no genera comisión
+
+    def test_el_detalle_marca_los_tramites_de_proveedores(self):
+        self.comision(self.admin, [(self.exp, 35, None, False, 70)])
+        self.tramite(2600, date(2026, 3, 1), agente_nombre='RBG-PP')
+        self.tramite(1000, date(2026, 3, 2))
+        pv, normal = self.reporte(detalle=True)['detalle']
+        self.assertEqual((pv['programa_proveedores'], pv['porcentaje_descuento_proveedores'], pv['descuento_proveedores'], pv['comision']),
+                         (True, Decimal('70.00'), Decimal('637.00'), Decimal('273.00')))
+        self.assertEqual((normal['programa_proveedores'], normal['porcentaje_descuento_proveedores'], normal['descuento_proveedores']),
+                         (False, None, Decimal('0.00')))
+
+    def test_el_descuento_se_guarda_por_la_api_y_se_valida(self):
+        self.client.force_authenticate(self.staff)
+        url = reverse('saga:comision-ramo-list')
+        mov = {'movimiento': self.exp.id, 'porcentaje_comision': '35', 'descuento_programa_proveedores': '70'}
+        with patch(PATCH_LEGACY, return_value=legacy(LIBERTY, 'LIBERTY')):
+            r = self.client.post(url, self._payload(movimientos=[mov]), format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(ComisionMovimiento.objects.get().descuento_programa_proveedores, Decimal('70.00'))
+        self.assertEqual(r.data['movimientos'][0]['descuento_programa_proveedores'], '70.00')
+        with patch(PATCH_LEGACY, return_value=legacy(ASERTA, 'ASERTA')):
+            malo = self.client.post(url, self._payload(afianzadora_id=ASERTA, movimientos=[{**mov, 'descuento_programa_proveedores': '120'}]), format='json')
+        self.assertEqual(malo.status_code, 400)

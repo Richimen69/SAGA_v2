@@ -55,6 +55,7 @@ class ComisionMovimientoSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'movimiento', 'movimiento_nombre', 'porcentaje_comision',
             'aplica_gasto_expedicion', 'pronto_pago', 'porcentaje_pronto_pago',
+            'descuento_programa_proveedores',
         ]
 
     def validate(self, attrs):

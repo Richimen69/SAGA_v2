@@ -6,11 +6,13 @@ from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import comparativa_comisiones as comparativa
 from .comisiones import a_json, reporte_comisiones
 from .comisiones_serializers import ComisionRamoSerializer, GastoExpedicionSerializer
 from .dashboard_fianzas import _parse_fecha
@@ -109,3 +111,50 @@ class ReporteComisionesView(APIView):
         # detalle=1 agrega el listado trámite por trámite (lo usa el Excel)
         detalle = request.query_params.get('detalle', '').lower() in ('1', 'true', 'si', 'sí')
         return Response(a_json(reporte_comisiones(desde, hasta, afianzadora_id, detalle)))
+
+class ComparativaComisionesView(APIView):
+    """
+    POST /api/reportes/comisiones/comparar/   (multipart)
+      fecha_inicio, fecha_fin   periodo del reporte que se compara (obligatorios)
+      afianzadora_id            opcional, igual que el reporte
+      archivos                  uno o varios estados de cuenta .xlsx de la afianzadora
+
+    Genera el reporte de comisiones de ese periodo y lo compara, por número de fianza
+    ("<No. Fianza>-<No. Inclusion>"), con lo que trae el archivo: qué falta y qué sobra en el sistema.
+    """
+    permission_classes = SOLO_STAFF
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        raw_inicio = request.data.get('fecha_inicio')
+        raw_fin = request.data.get('fecha_fin')
+        if not raw_inicio or not raw_fin:
+            raise ValidationError({'fecha_inicio': 'Indica fecha_inicio y fecha_fin.'})
+        desde, hasta = _parse_fecha(raw_inicio, 'fecha_inicio'), _parse_fecha(raw_fin, 'fecha_fin')
+        if desde > hasta:
+            raise ValidationError({'fecha_fin': 'La fecha final no puede ser anterior a la inicial.'})
+
+        afianzadora_id = None
+        raw_afi = request.data.get('afianzadora_id')
+        if raw_afi:
+            try:
+                afianzadora_id = int(raw_afi)
+            except ValueError:
+                raise ValidationError({'afianzadora_id': 'Debe ser un número entero.'})
+
+        archivos = request.FILES.getlist('archivos')
+        if not archivos:
+            raise ValidationError({'archivos': 'Sube al menos un archivo .xlsx.'})
+        if len(archivos) > comparativa.MAX_ARCHIVOS:
+            raise ValidationError({'archivos': f'Máximo {comparativa.MAX_ARCHIVOS} archivos a la vez.'})
+
+        renglones = []
+        for archivo in archivos:
+            renglones.extend(comparativa.leer_archivo(archivo))
+
+        reporte = reporte_comisiones(desde, hasta, afianzadora_id, detalle=True)
+        resultado = comparativa.comparar(reporte, renglones, desde, hasta, afianzadora_id)
+        resultado['archivos'] = [
+            {'nombre': a.name, 'renglones': sum(1 for r in renglones if r['archivo'] == a.name)} for a in archivos
+        ]
+        return Response(comparativa.a_json(resultado))
